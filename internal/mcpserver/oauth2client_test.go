@@ -180,6 +180,10 @@ func TestOAuth2ClientFailsClosed(t *testing.T) {
 		{"minted secret", `oauth2-client "a" { token-url "https://a/t"; client-id "x"; client-secret oauth2 "a" }`, "a minted value cannot seed a mint"},
 		{"unknown child", `oauth2-client "a" { token-url "https://a/t"; client-id "x"; client-secret env "S"; audience "y" }`, "unknown `oauth2-client` child"},
 		{"bad auth-style", `oauth2-client "a" { token-url "https://a/t"; client-id "x"; client-secret env "S"; auth-style "digest" }`, "is not basic or post"},
+		{"unknown grant", `oauth2-client "a" { token-url "https://a/t"; client-id "x"; client-secret env "S"; grant "password" }`, "is not client_credentials or refresh_token"},
+		{"refresh grant without token", `oauth2-client "a" { token-url "https://a/t"; client-id "x"; client-secret env "S"; grant "refresh_token" }`, "needs a `refresh-token"},
+		{"stray refresh token", `oauth2-client "a" { token-url "https://a/t"; client-id "x"; client-secret env "S"; refresh-token env "R" }`, "its grant is not refresh_token"},
+		{"minted refresh token", `oauth2-client "a" { token-url "https://a/t"; client-id "x"; client-secret env "S"; grant "refresh_token"; refresh-token oauth2 "a" }`, "a minted value cannot seed a mint"},
 		{"duplicate", `oauth2-client "a" { token-url "https://a/t"; client-id "x"; client-secret env "S" }
 oauth2-client "a" { token-url "https://b/t"; client-id "y"; client-secret env "S" }`, "duplicate `oauth2-client`"},
 	}
@@ -219,6 +223,8 @@ func TestParseOAuth2ClientFlag(t *testing.T) {
 		{"no name", `token-url=https://a/t,client-id=x,client-secret={env:S}`, "needs a `name=`"},
 		{"unknown field", `name=a,token-url=https://a/t,client-id=x,client-secret={env:S},audience=y`, "unknown field"},
 		{"not a pair", `name=a,token-url`, "must be <key>=<value>"},
+		{"bare refresh token", `name=a,token-url=https://a/t,client-id=x,client-secret={env:S},grant=refresh_token,refresh-token=1//abc`, "refresh-token must be a {provider:address} span"},
+		{"refresh grant without token", `name=a,token-url=https://a/t,client-id=x,client-secret={env:S},grant=refresh_token`, "needs a `refresh-token"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := ParseOAuth2Client(tc.raw); err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -256,5 +262,87 @@ func TestAdminReportsClientNamesAndNoCredential(t *testing.T) {
 		if strings.Contains(string(raw), secret) {
 			t.Errorf("admin body carries %q, which must never leave the process", secret)
 		}
+	}
+}
+
+// The refresh grant end to end: a guardfile declares a consented user token, and
+// the upstream receives an access token minted from it with grant_type=refresh_token.
+func TestOAuth2RefreshGrantReachesTheUpstream(t *testing.T) {
+	var mints int64
+	token := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "bad form", http.StatusBadRequest)
+			return
+		}
+		if r.Form.Get("grant_type") != "refresh_token" || r.Form.Get("refresh_token") != "consented-refresh" {
+			http.Error(w, "wrong grant", http.StatusBadRequest)
+			return
+		}
+		if id, secret, ok := r.BasicAuth(); !ok || id != "beaver" || secret != "s3cret-client" {
+			http.Error(w, "bad client", http.StatusUnauthorized)
+			return
+		}
+		atomic.AddInt64(&mints, 1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"access_token":"user-access-token","token_type":"Bearer","expires_in":3600}`)
+	}))
+	defer token.Close()
+
+	var presented string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		presented = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"id":"1"}`)
+	}))
+	defer upstream.Close()
+
+	t.Setenv("MCP_BEAVER_TEST_CLIENT_SECRET", "s3cret-client")
+	t.Setenv("MCP_BEAVER_TEST_REFRESH_TOKEN", "consented-refresh")
+	dir := t.TempDir()
+	spec := `oauth2-client "up" {
+    token-url "` + token.URL + `"
+    client-id "beaver"
+    client-secret env "MCP_BEAVER_TEST_CLIENT_SECRET"
+    grant "refresh_token"
+    refresh-token env "MCP_BEAVER_TEST_REFRESH_TOKEN"
+}
+
+wrap ward mcp things {
+    base-url "` + upstream.URL + `"
+    auth bearer { value oauth2 "up" }
+    can get thing { path "/things/{id}" }
+}`
+	path := filepath.Join(dir, "test.mcp.kdl")
+	if err := os.WriteFile(path, []byte(spec), 0o600); err != nil {
+		t.Fatalf("write spec: %v", err)
+	}
+	s, err := New("test", path, []byte(spec))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+
+	for i := 0; i < 2; i++ {
+		resp := postToServer(t, ts.Client(), ts.URL+"/mcp", "",
+			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_thing","arguments":{"id":"1"}}}`)
+		decodeRPCResponse(t, resp)
+	}
+	if presented != "Bearer user-access-token" {
+		t.Errorf("upstream saw Authorization %q, want the access token minted from the refresh token", presented)
+	}
+	if got := atomic.LoadInt64(&mints); got != 1 {
+		t.Errorf("token endpoint minted %d times for 2 calls, want 1 cached mint", got)
+	}
+}
+
+// The CLI form carries the same grant, the refresh token as a span like the secret.
+func TestParseOAuth2ClientFlagRefreshGrant(t *testing.T) {
+	client, err := ParseOAuth2Client(`name=spotify,token-url=https://accounts.example/api/token,client-id=beaver,client-secret={env:S},grant=refresh_token,refresh-token={env:R}`)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if client.Grant != "refresh_token" || client.RefreshToken.Provider != "env" || client.RefreshToken.Address != "R" {
+		t.Errorf("client = %+v, want the refresh grant and its env span", client)
 	}
 }
