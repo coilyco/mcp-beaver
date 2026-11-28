@@ -86,6 +86,6 @@ func reportDenyCheck(out io.Writer, listed []*mcp.Tool, policy mcpserver.DenyPol
 		return nil
 	}
 	return fmt.Errorf(
-		"deny-check: %d served tools look like send-as-kai, money, or irreversible-delete and are neither denied nor accepted. Add `deny \"<tool>\" class=\"<class>\" reason=\"...\"` or `accept \"<tool>\" reason=\"...\"` for each",
+		"deny-check: %d served tools look like send-as-owner, money, or irreversible-delete and are neither denied nor accepted. Add `deny \"<tool>\" class=\"<class>\" reason=\"...\"` or `accept \"<tool>\" reason=\"...\"` for each",
 		len(findings))
 }

@@ -239,7 +239,7 @@ func TestDenyCheckSuggestsAClassForEachLookalike(t *testing.T) {
 		got[f.Tool] = f.Class
 	}
 	want := map[string]DenyClass{
-		"send_email":    DenySendAsKai,
+		"send_email":    DenySendAsOwner,
 		"create_refund": DenyMoney,
 		"purge_project": DenyIrreversibleDelete,
 		"archive":       DenyIrreversibleDelete,

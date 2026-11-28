@@ -16,7 +16,7 @@ One reviewable file for `serve-upstream`, `lint`, and `lint-upstream`, refused b
 
 ```kdl
 serve all
-deny "send_email" class="send-as-kai" reason="Mails as Kai."
+deny "send_email" class="send-as-owner" reason="Mails as the owner."
 accept "archive_thread" reason="Undoable."
 mcp-upstream "example/mail" { url "https://mail.example/mcp" }
 ```
@@ -25,6 +25,6 @@ mcp-upstream "example/mail" { url "https://mail.example/mcp" }
 
 **`serve all`** retires read-only allowlists widened tool by tool.
 
-- **Grammar** - `serve all` refuses a `can`. A `deny` `class` is `send-as-kai`, `money`, or `irreversible-delete`, and every `reason` is required. Each has a flag. No allowlist without `serve all` still refuses.
+- **Grammar** - `serve all` refuses a `can`. A `deny` `class` is `send-as-owner`, `money`, or `irreversible-delete`, and `reason` is required. Each has a flag. No allowlist without `serve all` still refuses.
 - **At connect** the listing minus denies is served and the controls are checked. `lint` prints `*`.
 - **A later tool** passes unless it states `destructiveHint: true` with no `accept` or `deny`. Then it is withheld and logged once ([refusals.md](refusals.md)).

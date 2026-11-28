@@ -43,7 +43,7 @@ func TestLintUpstreamDenyCheckFailsOnAnUndecidedLookalike(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "2 served tools") {
 		t.Fatalf("err = %v, want two findings", err)
 	}
-	want := "send_message\tsend-as-kai\tname \"send\", name \"message\", description \"sends\"\n" +
+	want := "send_message\tsend-as-owner\tname \"send\", name \"message\", description \"sends\"\n" +
 		"wipe\tirreversible-delete\tdestructiveHint=true\n"
 	if out.String() != want {
 		t.Fatalf("stdout = %q, want %q", out.String(), want)
@@ -51,7 +51,7 @@ func TestLintUpstreamDenyCheckFailsOnAnUndecidedLookalike(t *testing.T) {
 }
 
 func TestLintUpstreamDenyCheckPassesOnceEachIsDecided(t *testing.T) {
-	spec := writeTemp(t, "things.mcp.kdl", fullSetGuardfile(`deny "send_message" class="send-as-kai" reason="Posts as Kai."
+	spec := writeTemp(t, "things.mcp.kdl", fullSetGuardfile(`deny "send_message" class="send-as-owner" reason="Posts as Kai."
 accept "wipe" reason="Wipes a scratch cache the upstream rebuilds."`))
 	fixture := writeTemp(t, "tools.json", denyFixture)
 	var out bytes.Buffer

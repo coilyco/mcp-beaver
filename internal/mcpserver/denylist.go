@@ -19,12 +19,12 @@ type DenyClass string
 
 // The three classes.
 const (
-	DenySendAsKai          DenyClass = "send-as-kai"
+	DenySendAsOwner        DenyClass = "send-as-owner"
 	DenyMoney              DenyClass = "money"
 	DenyIrreversibleDelete DenyClass = "irreversible-delete"
 )
 
-var denyClasses = []DenyClass{DenySendAsKai, DenyMoney, DenyIrreversibleDelete}
+var denyClasses = []DenyClass{DenySendAsOwner, DenyMoney, DenyIrreversibleDelete}
 
 // ToolDeny is one `deny "<tool>" class=".." reason=".."`.
 type ToolDeny struct {
@@ -79,7 +79,7 @@ func ValidateDenyPolicy(p DenyPolicy, allowlist []string) error {
 			return err
 		}
 		if !slices.Contains(denyClasses, d.Class) {
-			return fmt.Errorf("mcp-beaver: `deny %q` class %q is not one of send-as-kai, money, irreversible-delete", d.Tool, d.Class)
+			return fmt.Errorf("mcp-beaver: `deny %q` class %q is not one of send-as-owner, money, irreversible-delete", d.Tool, d.Class)
 		}
 	}
 	for _, a := range p.Accepts {
@@ -230,7 +230,7 @@ type DenyFinding struct {
 // Description words carry the third-person verb forms too, and leave out
 // `message`, which a description far more often uses as a noun.
 var denyWords = map[DenyClass]struct{ name, description []string }{
-	DenySendAsKai: {
+	DenySendAsOwner: {
 		name:        []string{"send", "post", "publish", "reply", "tweet", "email", "message"},
 		description: []string{"send", "sends", "post", "posts", "publish", "publishes", "reply", "replies", "tweet", "tweets", "email", "emails"},
 	},

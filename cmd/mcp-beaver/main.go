@@ -117,7 +117,7 @@ func runLintUpstream(ctx context.Context, out io.Writer, argv []string) error {
 	fs.Var(&headerFlags, "upstream-header", "present a header to the upstream, as `<name>=<template>` where {env:VAR} resolves server-side (repeatable)")
 	var oauth2Flags stringSliceFlag
 	fs.Var(&oauth2Flags, "oauth2-client", "declare a client_credentials client a header may address as {oauth2:<name>}, as `name=..,token-url=..,client-id=..,client-secret={env:VAR}` (repeatable)")
-	denyCheck := fs.Bool("deny-check", false, "fail when a served tool looks like send-as-kai, money, or irreversible-delete and is neither denied nor accepted")
+	denyCheck := fs.Bool("deny-check", false, "fail when a served tool looks like send-as-owner, money, or irreversible-delete and is neither denied nor accepted")
 	from := fs.String("from", "", "read the upstream's tools/list from this recorded JSON `file` instead of connecting")
 	var denyFlags upstreamFlagInputs
 	registerDenyFlags(fs, &denyFlags)

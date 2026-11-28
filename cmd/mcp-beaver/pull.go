@@ -122,7 +122,7 @@ func (f upstreamFlagInputs) policy() (mcpserver.DenyPolicy, error) {
 // registerDenyFlags adds the deny-list flags both proxy commands take.
 func registerDenyFlags(fs *flag.FlagSet, in *upstreamFlagInputs) {
 	fs.BoolVar(&in.serveAll, "serve-all", false, "serve every upstream tool minus --deny, in place of --tool")
-	fs.Var((*stringSliceFlag)(&in.denies), "deny", "refuse one tool under --serve-all, as `<tool>=<class>:<reason>` with class send-as-kai, money, or irreversible-delete (repeatable)")
+	fs.Var((*stringSliceFlag)(&in.denies), "deny", "refuse one tool under --serve-all, as `<tool>=<class>:<reason>` with class send-as-owner, money, or irreversible-delete (repeatable)")
 	fs.Var((*stringSliceFlag)(&in.accepts), "accept", "record a reviewed tool, as `<tool>=<reason>`, which silences --deny-check and admits it if the upstream adds it later (repeatable)")
 }
 
