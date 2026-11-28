@@ -10,7 +10,7 @@
 #
 # umbra is a public GitHub module. The build is a CI consequence of a landed commit,
 # per docs/FEATURES.md - it holds no registry creds.
-FROM golang:1.25 AS build
+FROM golang:1.26 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
