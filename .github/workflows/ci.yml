@@ -1,5 +1,5 @@
 # Source gate on every push, plus the main-only source-sha image push to GHCR.
-# Why each step exists: docs/ci.md. Rollout is Flux from coilyco/deploy.
+# Why each step exists: docs/ci.md. Rollout is deploy's mcp-beaver-bump, then Flux.
 name: ci
 
 on:
@@ -67,6 +67,20 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/publish-image.sh
+
+      - id: app
+        name: Mint a coilyco-ops App token for deploy
+        uses: coilyco/.github/actions/app-token@b975f9dbb2a7c7dd7315f4b53dd3212c9b1e2685
+        with:
+          app_id: ${{ secrets.COILYCO_OPS_APP_ID }}
+          private_key_base64: ${{ secrets.COILYCO_OPS_APP_PRIVATE_KEY_BASE64 }}
+          repositories: deploy
+
+      - name: Tell deploy the image published
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SHA: ${{ github.sha }}
+        run: gh api repos/coilyco/deploy/dispatches -f event_type=mcp-beaver-published -f "client_payload[sha]=${SHA}"
 
       - name: Alert Sentry on main failure
         if: ${{ failure() && github.ref == 'refs/heads/main' }}
