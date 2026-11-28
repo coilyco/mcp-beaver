@@ -69,7 +69,7 @@ func run(argv []string) error {
 
 func runContext(ctx context.Context, argv []string) error {
 	if len(argv) == 0 {
-		return fmt.Errorf("usage: mcp-beaver serve <spec.mcp.kdl> [--http :8080] | mcp-beaver serve-ssm <spec.mcp.kdl> [--http :8080] | mcp-beaver serve-s3 <spec.mcp.kdl> [--http :8080] | mcp-beaver serve-upstream (<spec.mcp.kdl> | --upstream <mcp-url> --tool <name> [--tool <name> ...]) | mcp-beaver lint <spec.mcp.kdl> | mcp-beaver lint-upstream (<spec.mcp.kdl> | --tool <name>) [--read-only heuristic|strict] [--upstream <mcp-url>] | mcp-beaver pull <registry-name> [--scope read-only|read-write|all] [-o <out>] | mcp-beaver directory -o <dir> [--scope read-only|read-write|all] [--limit <n>] [--timeout <d>] [--from <sweep.json>] | mcp-beaver flatten <spec.mcp.kdl> [-o <out>] [--check] | mcp-beaver version")
+		return fmt.Errorf("usage: mcp-beaver serve <spec.mcp.kdl> [--http :8080] | mcp-beaver serve-ssm <spec.mcp.kdl> [--http :8080] | mcp-beaver serve-s3 <spec.mcp.kdl> [--http :8080] | mcp-beaver serve-upstream (<spec.mcp.kdl> | --upstream <mcp-url> (--tool <name> [--tool <name> ...] | --serve-all [--deny <tool>=<class>:<reason> ...])) | mcp-beaver lint <spec.mcp.kdl> | mcp-beaver lint-upstream (<spec.mcp.kdl> | --tool <name> | --serve-all [--deny <tool>=<class>:<reason>]) [--read-only heuristic|strict] [--deny-check [--from <tools.json>]] [--upstream <mcp-url>] | mcp-beaver pull <registry-name> [--scope read-only|read-write|all] [-o <out>] | mcp-beaver directory -o <dir> [--scope read-only|read-write|all] [--limit <n>] [--timeout <d>] [--from <sweep.json>] | mcp-beaver flatten <spec.mcp.kdl> [-o <out>] [--check] | mcp-beaver version")
 	}
 	switch argv[0] {
 	case "serve":
@@ -117,19 +117,33 @@ func runLintUpstream(ctx context.Context, out io.Writer, argv []string) error {
 	fs.Var(&headerFlags, "upstream-header", "present a header to the upstream, as `<name>=<template>` where {env:VAR} resolves server-side (repeatable)")
 	var oauth2Flags stringSliceFlag
 	fs.Var(&oauth2Flags, "oauth2-client", "declare a client_credentials client a header may address as {oauth2:<name>}, as `name=..,token-url=..,client-id=..,client-secret={env:VAR}` (repeatable)")
+	denyCheck := fs.Bool("deny-check", false, "fail when a served tool looks like send-as-owner, money, or irreversible-delete and is neither denied nor accepted")
+	from := fs.String("from", "", "read the upstream's tools/list from this recorded JSON `file` instead of connecting")
+	var denyFlags upstreamFlagInputs
+	registerDenyFlags(fs, &denyFlags)
 	if err := fs.Parse(reorderFlagsFirst(argv)); err != nil {
 		return err
 	}
 	if fs.NArg() > 1 {
 		return fmt.Errorf("lint-upstream takes at most one guardfile path, plus --tool entries when there is none")
 	}
-	inputs, err := resolveProxyInputs("lint-upstream", fs.Arg(0), upstreamFlagInputs{upstream: *upstream, tools: tools, headers: headerFlags, oauth2: oauth2Flags})
+	denyFlags.upstream, denyFlags.tools, denyFlags.headers, denyFlags.oauth2 = *upstream, tools, headerFlags, oauth2Flags
+	inputs, err := resolveProxyInputs("lint-upstream", fs.Arg(0), denyFlags)
 	if err != nil {
 		return err
 	}
 	mode, err := parseReadOnlyMode(*readOnly, inputs.upstream)
 	if err != nil {
 		return err
+	}
+	if *from != "" && !*denyCheck {
+		return fmt.Errorf("--from feeds --deny-check, so it needs --deny-check")
+	}
+	if inputs.options.Policy.ServeAll {
+		if mode != readOnlyOff {
+			return fmt.Errorf("--read-only asserts an allowlist, and `serve all` has none")
+		}
+		return lintFullSet(ctx, out, inputs, *denyCheck, *from)
 	}
 	// The same authority the serving path calls, so the offline check cannot
 	// drift from what serve-upstream will actually accept.
@@ -145,10 +159,15 @@ func runLintUpstream(ctx context.Context, out io.Writer, argv []string) error {
 			)
 		}
 	}
+	if *denyCheck {
+		if err := runDenyCheck(ctx, out, inputs, allowlist, *from); err != nil {
+			return err
+		}
+	}
 	// A guardfile always names its upstream, so a file lint connects unless
 	// nothing asks it to: --read-only strict is the ask, and a bare file lint
-	// stays offline like `lint`.
-	if inputs.upstream != "" && (fs.Arg(0) == "" || mode == readOnlyStrict) {
+	// stays offline like `lint`. A recorded listing keeps the run offline.
+	if inputs.upstream != "" && *from == "" && (fs.Arg(0) == "" || mode == readOnlyStrict) {
 		if err := checkUpstreamAllowlist(ctx, inputs.upstream, allowlist, inputs.options, mode, *connectTimeout); err != nil {
 			return err
 		}
@@ -458,6 +477,8 @@ func runServeUpstream(ctx context.Context, argv []string) error {
 	fs.Var(&headerFlags, "upstream-header", "present a header to the upstream, as `<name>=<template>` where {env:VAR} resolves server-side (repeatable)")
 	var oauth2Flags stringSliceFlag
 	fs.Var(&oauth2Flags, "oauth2-client", "declare a client_credentials client a header may address as {oauth2:<name>}, as `name=..,token-url=..,client-id=..,client-secret={env:VAR}` (repeatable)")
+	var denyFlags upstreamFlagInputs
+	registerDenyFlags(fs, &denyFlags)
 	if err := fs.Parse(reorderFlagsFirst(argv)); err != nil {
 		return err
 	}
@@ -465,15 +486,16 @@ func runServeUpstream(ctx context.Context, argv []string) error {
 		return fmt.Errorf("serve-upstream takes at most one guardfile path, plus flags when there is none")
 	}
 	specPath := fs.Arg(0)
-	inputs, err := resolveProxyInputs("serve-upstream", specPath, upstreamFlagInputs{upstream: *upstream, tools: tools, headers: headerFlags, oauth2: oauth2Flags})
+	denyFlags.upstream, denyFlags.tools, denyFlags.headers, denyFlags.oauth2 = *upstream, tools, headerFlags, oauth2Flags
+	inputs, err := resolveProxyInputs("serve-upstream", specPath, denyFlags)
 	if err != nil {
 		return err
 	}
 	if inputs.upstream == "" {
 		return fmt.Errorf("serve-upstream needs --upstream <mcp-url> or an `mcp-upstream` guardfile")
 	}
-	if len(inputs.tools) == 0 {
-		return fmt.Errorf("serve-upstream needs at least one allowlisted tool: a guardfile exposing nothing is a statement, not a server")
+	if len(inputs.tools) == 0 && !inputs.options.Policy.ServeAll {
+		return fmt.Errorf("serve-upstream needs at least one allowlisted tool, or `serve all`: a guardfile exposing nothing is a statement, not a server")
 	}
 	serverName := *name
 	if specPath != "" && serverName == defaultUpstreamName {
@@ -513,7 +535,8 @@ func runServeUpstream(ctx context.Context, argv []string) error {
 			"server", serverName,
 			"spec", specPath,
 			"addr", *addr,
-			"tools", len(inputs.tools),
+			"tools", len(srv.ToolNames()),
+			"serve_all", inputs.options.Policy.ServeAll,
 			"request_timeout", requestTimeout.String())
 		return serveHTTP(ctx, *addr, srv.Handler())
 	})

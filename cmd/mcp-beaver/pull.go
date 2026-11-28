@@ -94,6 +94,36 @@ type upstreamFlagInputs struct {
 	tools    []string
 	headers  []string
 	oauth2   []string
+	serveAll bool
+	denies   []string
+	accepts  []string
+}
+
+// policy reads the deny-list flags into the shape a guardfile states.
+func (f upstreamFlagInputs) policy() (mcpserver.DenyPolicy, error) {
+	out := mcpserver.DenyPolicy{ServeAll: f.serveAll}
+	for _, raw := range f.denies {
+		d, err := mcpserver.ParseDenyFlag(raw)
+		if err != nil {
+			return out, err
+		}
+		out.Denies = append(out.Denies, d)
+	}
+	for _, raw := range f.accepts {
+		a, err := mcpserver.ParseAcceptFlag(raw)
+		if err != nil {
+			return out, err
+		}
+		out.Accepts = append(out.Accepts, a)
+	}
+	return out, mcpserver.ValidateDenyPolicy(out, f.tools)
+}
+
+// registerDenyFlags adds the deny-list flags both proxy commands take.
+func registerDenyFlags(fs *flag.FlagSet, in *upstreamFlagInputs) {
+	fs.BoolVar(&in.serveAll, "serve-all", false, "serve every upstream tool minus --deny, in place of --tool")
+	fs.Var((*stringSliceFlag)(&in.denies), "deny", "refuse one tool under --serve-all, as `<tool>=<class>:<reason>` with class send-as-owner, money, or irreversible-delete (repeatable)")
+	fs.Var((*stringSliceFlag)(&in.accepts), "accept", "record a reviewed tool, as `<tool>=<reason>`, which silences --deny-check and admits it if the upstream adds it later (repeatable)")
 }
 
 // resolveProxyInputs reads the guardfile when one positional names it and the
@@ -109,6 +139,10 @@ func resolveProxyInputs(command, specPath string, flags upstreamFlagInputs) (pro
 		if err != nil {
 			return proxyInputs{}, err
 		}
+		policy, err := flags.policy()
+		if err != nil {
+			return proxyInputs{}, err
+		}
 		return proxyInputs{
 			upstream:  flags.upstream,
 			tools:     flags.tools,
@@ -118,7 +152,7 @@ func resolveProxyInputs(command, specPath string, flags upstreamFlagInputs) (pro
 			// takes the same default the node resolves to when absent. An
 			// info tool that is present on some proxies and not others is
 			// worse than either extreme, since absence then reads as nothing.
-			options: mcpserver.ProxyOptions{Headers: headers, Providers: providers, ServerInfo: mcpserver.DefaultServerInfo()},
+			options: mcpserver.ProxyOptions{Headers: headers, Providers: providers, ServerInfo: mcpserver.DefaultServerInfo(), Policy: policy},
 		}, nil
 	}
 	var stated []string
@@ -133,6 +167,15 @@ func resolveProxyInputs(command, specPath string, flags upstreamFlagInputs) (pro
 	}
 	if len(flags.oauth2) > 0 {
 		stated = append(stated, "--oauth2-client")
+	}
+	if flags.serveAll {
+		stated = append(stated, "--serve-all")
+	}
+	if len(flags.denies) > 0 {
+		stated = append(stated, "--deny")
+	}
+	if len(flags.accepts) > 0 {
+		stated = append(stated, "--accept")
 	}
 	if len(stated) > 0 {
 		return proxyInputs{}, fmt.Errorf("%s takes a guardfile or %s, not both: the file already states them", command, strings.Join(stated, ", "))
@@ -179,6 +222,11 @@ func lintUpstreamSpec(out io.Writer, specPath string, src []byte, methods, apps 
 		withheld[name] = true
 	}
 	served := append(append([]string{}, spec.Tools...), spec.WithheldTools()...)
+	// `*` stands for the upstream's own listing, which an offline lint cannot
+	// read. `lint-upstream --deny-check` resolves it.
+	if spec.Policy.ServeAll {
+		served = append(served, "*")
+	}
 	// The info tool is part of the surface the runtime serves, so `lint` has
 	// to print it or a reader takes the printed list for the whole one.
 	if info := spec.ServerInfoTool(); info != "" {

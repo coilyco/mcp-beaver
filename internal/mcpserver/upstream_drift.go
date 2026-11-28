@@ -202,10 +202,12 @@ func (p *proxyBackend) checkAll(ctx context.Context) error {
 		}
 		outcomes = append(outcomes, out)
 	}
+	found := p.discoverLocked(res.Tools)
 	p.mu.Unlock()
 	for _, out := range outcomes {
 		p.announce(out)
 	}
+	p.announceNew(found)
 	return nil
 }
 

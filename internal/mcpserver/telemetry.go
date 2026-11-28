@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"sort"
+	"sync"
 	"time"
 
 	internaltelemetry "github.com/coilyco/mcp-beaver/internal/telemetry"
@@ -27,7 +28,9 @@ var mcpDurationBuckets = []float64{0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10,
 type directToolContextKey struct{}
 
 type instrumentation struct {
-	mode           string
+	mode string
+	// toolsMu guards tools, which a full-set proxy extends at runtime.
+	toolsMu        sync.RWMutex
 	tools          map[string]struct{}
 	tracer         trace.Tracer
 	propagator     propagation.TextMapPropagator
@@ -69,6 +72,18 @@ func newInstrumentation(mode string, tools []*mcp.Tool) (*instrumentation, error
 		serverDuration: serverDuration,
 		clientDuration: clientDuration,
 	}, nil
+}
+
+// addTools names tools served after construction, so their spans carry the
+// tool rather than _OTHER.
+func (i *instrumentation) addTools(tools ...*mcp.Tool) {
+	i.toolsMu.Lock()
+	defer i.toolsMu.Unlock()
+	for _, tool := range tools {
+		if tool != nil {
+			i.tools[tool.Name] = struct{}{}
+		}
+	}
 }
 
 func (i *instrumentation) serverMiddleware(next mcp.MethodHandler) mcp.MethodHandler {
@@ -170,14 +185,15 @@ func (i *instrumentation) toolHandler(name string, next mcp.ToolHandler) mcp.Too
 		if !isDirectToolContext(ctx) {
 			return next(ctx, req)
 		}
-		name = i.boundedTool(name)
+		// A local, not the captured name: concurrent calls would race on it.
+		bounded := i.boundedTool(name)
 		attrs := []attribute.KeyValue{
 			attribute.String("gen_ai.operation.name", "execute_tool"),
-			attribute.String("gen_ai.tool.name", name),
+			attribute.String("gen_ai.tool.name", bounded),
 			attribute.String("mcp_beaver.transport", "http"),
 			attribute.String("mcp_beaver.mode", i.mode),
 		}
-		ctx, span := i.tracer.Start(ctx, "execute_tool "+name, trace.WithAttributes(attrs...))
+		ctx, span := i.tracer.Start(ctx, "execute_tool "+bounded, trace.WithAttributes(attrs...))
 		defer span.End()
 		result, err := next(ctx, req)
 		finishSpan(span, operationErrorType(result, err))
@@ -206,7 +222,10 @@ func (i *instrumentation) boundedTool(name string) string {
 	if name == "" {
 		return ""
 	}
-	if _, ok := i.tools[name]; ok {
+	i.toolsMu.RLock()
+	_, ok := i.tools[name]
+	i.toolsMu.RUnlock()
+	if ok {
 		return name
 	}
 	return "_OTHER"

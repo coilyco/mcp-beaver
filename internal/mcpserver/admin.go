@@ -83,8 +83,9 @@ func (s *Server) adminDescribe() adminDescribeResponse {
 	out.Transport.InboundAuth = "deployment-owned"
 	out.Transport.HealthPath = "/healthz"
 	out.Transport.AdminPath = "/admin"
-	out.Projection.ToolCount = len(s.tools)
-	out.Projection.Tools = projectedToolNames(s.tools)
+	tools := s.servedTools()
+	out.Projection.ToolCount = len(tools)
+	out.Projection.Tools = projectedToolNames(tools)
 	if len(s.upstreams) > 0 {
 		out.Upstreams = s.upstreams
 	} else {

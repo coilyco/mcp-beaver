@@ -63,9 +63,9 @@ curl -s -H 'Content-Type: application/json' \
 ## Four ways to serve
 
 - **`serve`** reads a `.mcp.kdl` and guards an HTTP upstream. The general case.
-- **`serve-upstream`** wraps a private MCP behind an exact tool allowlist,
-  stated as flags or as an `mcp-upstream` guardfile, which `pull` writes
-  from a registry entry and `directory` writes for the whole registry. See
+- **`serve-upstream`** fronts a private MCP. `serve all` serves its full tool
+  set minus `deny` entries in three named classes, the default since COI-3937,
+  and an exact allowlist still serves as before. See
   [docs/upstream.md](docs/upstream.md), [docs/pull.md](docs/pull.md), and
   [docs/directory.md](docs/directory.md).
 - **`serve-ssm`** is the AWS SDK-backed exact-parameter reader. The policy names

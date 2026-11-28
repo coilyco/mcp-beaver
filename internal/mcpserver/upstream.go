@@ -83,15 +83,28 @@ type proxyBackend struct {
 	onAdmit    func(*mcp.Tool)
 	stopLoop   context.CancelFunc
 	closed     bool
+	// policy is set under `serve all`, where the allowlist is the upstream's
+	// own listing minus the denies, and initial is every name that listing
+	// carried. A destructive tool missing from it is held until a guardfile
+	// names it. See docs/upstream.md.
+	policy   *DenyPolicy
+	initial  map[string]bool
+	held     map[string]bool
+	reserved map[string]bool
+	onNew    func(*mcp.Tool)
 }
 
-func newProxyBackend(ctx context.Context, upstreamURL string, allowTools []string, headers []UpstreamHeader, providers ProviderSet, httpClient *http.Client, telemetry *instrumentation) (*proxyBackend, error) {
+func newProxyBackend(ctx context.Context, upstreamURL string, allowTools []string, policy *DenyPolicy, headers []UpstreamHeader, providers ProviderSet, httpClient *http.Client, telemetry *instrumentation) (*proxyBackend, error) {
 	if strings.TrimSpace(upstreamURL) == "" {
 		return nil, fmt.Errorf("mcp-beaver: upstream endpoint is empty")
 	}
-	allowlist, err := ValidateAllowlist(allowTools)
-	if err != nil {
-		return nil, err
+	var allowlist []string
+	if policy == nil || !policy.ServeAll {
+		policy = nil
+		var err error
+		if allowlist, err = ValidateAllowlist(allowTools); err != nil {
+			return nil, err
+		}
 	}
 
 	p := &proxyBackend{
@@ -102,6 +115,10 @@ func newProxyBackend(ctx context.Context, upstreamURL string, allowTools []strin
 		baseline:   map[string]string{},
 		refused:    map[string]error{},
 		reported:   map[string]string{},
+		policy:     policy,
+		initial:    map[string]bool{},
+		held:       map[string]bool{},
+		reserved:   map[string]bool{},
 	}
 	session, err := p.dial(ctx)
 	if err != nil {
@@ -112,10 +129,27 @@ func newProxyBackend(ctx context.Context, upstreamURL string, allowTools []strin
 		_ = session.Close()
 		return nil, err
 	}
+	return p, nil
+}
+
+// start runs the idle refresh. It waits for the server to register the
+// snapshot, so a tool the timer admits always has a server to register on.
+func (p *proxyBackend) start() {
 	loopCtx, stop := context.WithCancel(context.Background())
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		stop()
+		return
+	}
 	p.stopLoop = stop
 	go p.refreshLoop(loopCtx, schemaRefreshInterval)
-	return p, nil
+}
+
+func (p *proxyBackend) allowlistCopy() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.allowlist...)
 }
 
 // setOnAdmit names what runs when the re-admit rule accepts a changed tool.
@@ -311,6 +345,11 @@ func (p *proxyBackend) snapshot(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("list upstream tools: %w", err)
 	}
+	if p.policy != nil {
+		if err := p.resolveFullSet(res.Tools); err != nil {
+			return err
+		}
+	}
 	tools := make([]*mcp.Tool, 0, len(p.allowlist))
 	baseline := make(map[string]string, len(p.allowlist))
 	for _, name := range p.allowlist {
@@ -350,8 +389,10 @@ func (p *proxyBackend) ensureFresh(ctx context.Context, name string) error {
 		return fmt.Errorf("mcp-beaver: tool %q is not allowlisted", name)
 	}
 	out, err := p.reconcileLocked(res.Tools, name)
+	found := p.discoverLocked(res.Tools)
 	p.mu.Unlock()
 	p.announce(out)
+	p.announceNew(found)
 	return err
 }
 

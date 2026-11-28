@@ -1,0 +1,14 @@
+// full-set-upstream.mcp.kdl - the same hosted MCP server as
+// registry-upstream.mcp.kdl, served whole under `serve all` (COI-3937).
+//
+// `lint-upstream --deny-check` read its live tools/list on 2026-11-28 and found
+// no tool that sends as Kai, moves money, or deletes with no undo, so no `deny`
+// is stated. A later upstream tool marked destructiveHint is withheld at
+// runtime until a `deny` or an `accept` names it. See docs/upstream.md.
+
+serve all
+
+mcp-upstream "ac.tandem/docs-mcp" {
+    url "https://tandem.ac/mcp"
+    transport streamable-http
+}
