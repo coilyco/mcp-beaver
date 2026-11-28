@@ -13,7 +13,7 @@ mcp-beaver turns an umbra Guardfile (`.mcp.kdl`) into a guarded MCP server with 
 - [serve.md](serve.md) - `serve`, the grant-to-tool projection, and `lint`.
 - [spec-mode.md](spec-mode.md) - grants resolved against an API document.
 - [inherit.md](inherit.md) - tiers, composed siblings, `flatten`.
-- [upstream.md](upstream.md) - the guarded passthrough proxy and `lint-upstream`.
+- [upstream.md](upstream.md) - the guarded passthrough proxy, `serve all` minus denies, and `lint-upstream`.
 - [upstream-controls.md](upstream-controls.md) - proxy sibling nodes and argument pins.
 - [pull.md](pull.md) - `pull` and the registry-probe prototype.
 - [directory.md](directory.md) - `directory`, the registry swept into guardfiles.

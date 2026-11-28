@@ -1,32 +1,30 @@
 # The guarded passthrough proxy
 
-`mcp-beaver serve-upstream --upstream <mcp-url> --tool <name>...` connects to a streamable-HTTP MCP upstream, snapshots the allowlisted tool contracts, and exposes only that subset over MCP and HTTP.
+`mcp-beaver serve-upstream --upstream <mcp-url>` snapshots a streamable-HTTP MCP upstream's served tool contracts and exposes them over MCP and HTTP: an exact `--tool` allowlist, or `--serve-all` minus denies, the deploy default since COI-3937.
 
-- **Projection** - each allowlisted tool becomes one MCP tool and one HTTP endpoint, keeping its contract.
-- **Fail closed** - an unknown tool is a tool error, never a widened surface.
-- **Drift** - each call, and an idle proxy every 10 minutes, compares a tool with its accepted contract. A `readOnlyHint` tool that only gains optional arguments is accepted and re-advertised. Any other change refuses that tool alone, by name, until the upstream matches again. Either sends one error-level `alert=true` Sentry event (COI-3608).
-- **One session** - calls and the drift check share one, because real Node upstreams reject a second. Its standalone stream stays open (#80), and a caller's protocol version never crosses to it (#85).
-- **Survival** - the bound is time-to-first-byte, never `Client.Timeout`, which killed the session. A lost session is replaced next call, and `--connect-timeout` retries the first connect.
-- **Credentials** - `--upstream-header 'Authorization=Bearer {env:TOKEN}'` presents a header per request. It needs one `{provider:address}` span, since a literal would put the value in argv, and never lands in an error. Minted: [oauth2.md](oauth2.md).
+- **Projection** - each served tool becomes one MCP tool and one HTTP endpoint with its contract. An unknown tool is a tool error, not a wider surface.
+- **Drift** - each call, and every 10 idle minutes, compares a tool with its accepted contract. A `readOnlyHint` tool gaining only optional arguments is re-advertised, any other change refuses that tool alone, and each sends one `alert=true` Sentry event (COI-3608).
+- **One session** - calls and the drift check share one, as Node upstreams reject a second, keeping its stream (#80) and never a caller's protocol version (#85).
+- **Survival** - time-to-first-byte bounds a call, never `Client.Timeout`. A lost session is replaced next call, and `--connect-timeout` retries the first connect.
+- **Credentials** - `--upstream-header 'Authorization=Bearer {env:TOKEN}'` presents a header from one `{provider:address}` span, keeping the value out of argv and any error. Minted: [oauth2.md](oauth2.md).
 
-**`lint-upstream --tool <name>...`** runs the serving path's own `ValidateAllowlist`: empty entries, duplicates, and an empty list fail. `--read-only heuristic` screens names for mutation verbs, and `strict` (needs `--upstream`) fails any tool lacking a `readOnlyHint`.
+**`lint-upstream`** runs the serving path's `ValidateAllowlist`, failing an empty, duplicate, or absent entry. `--read-only heuristic` screens names for mutation verbs, and `strict` (needs `--upstream`) fails a tool lacking `readOnlyHint`. `--deny-check` fails a served tool, live or `--from <tools.json>`, that no `deny` or `accept` names and that states `destructiveHint: true` or, unless `readOnlyHint`, carries a send, money, or delete word (`denyWords`).
 
 ## As a guardfile
 
-One reviewable file for `serve-upstream <spec.mcp.kdl>`, `lint`, and `lint-upstream`, refused beside `--upstream` or `--tool`.
+One reviewable file for `serve-upstream`, `lint`, and `lint-upstream`, refused beside flags. `pull` writes one ([pull.md](pull.md)), and the chart mounts one ([chart.md](chart.md)).
 
 ```kdl
-mcp-upstream "ac.tandem/docs-mcp" {
-    url "https://tandem.ac/mcp"
-    auth header-token { header "Authorization"; prefix "Bearer "; value env "TOKEN" }
-    can "search_docs"
-}
+serve all
+deny "send_email" class="send-as-kai" reason="Mails as Kai."
+accept "archive_thread" reason="Undoable."
+mcp-upstream "example/mail" { url "https://mail.example/mcp" }
 ```
 
-`url` is `--upstream`, each `can` a `--tool`, and `auth` is the credential grammar on `--upstream-header`. Projected siblings: `description`, `instructions`, `oauth2-client`, `withhold`, `icon`, `server-info`, `confirm`, `pin`, `rate-limit` ([upstream-controls.md](upstream-controls.md)). Anything else fails closed, since an ignored node would serve wider than the file reads. `pull` writes one ([pull.md](pull.md)).
+`url` is `--upstream`, a `can` is a `--tool`, and `auth` is `--upstream-header`. umbra owns that body (`mcpverb.ParseUpstream`): `auth` serves `header-token`, `bearer`, and `none`, refusing `query-param` and a second value source rather than drop a secret. Beaver owns the siblings ([upstream-controls.md](upstream-controls.md) and below), and any other fails closed.
 
-**`withhold`** is why to hand-author one: it names the neighbour an allowlist leaves out, and a stub shadowing a `can` fails `lint` ([guardfile-controls.md](guardfile-controls.md)).
+**`serve all`** retires read-only allowlists widened tool by tool.
 
-**The chart** mounts one with `runtime.mode: upstream` plus a `spec` ([chart.md](chart.md)).
-
-**umbra owns the grammar** (`mcpverb.ParseUpstream`, `mcpverb.Classify`): `auth` serves `header-token`, `bearer`, and `none`. `query-param` refuses rather than drop a secret, and a chain naming a second source refuses, since a header resolves one and never falls back.
+- **Grammar** - `serve all` refuses a `can`. A `deny` `class` is `send-as-kai`, `money`, or `irreversible-delete`, and every `reason` is required. Each has a flag. No allowlist without `serve all` still refuses.
+- **At connect** the listing minus denies is served and the controls are checked. `lint` prints `*`.
+- **A later tool** passes unless it states `destructiveHint: true` with no `accept` or `deny`. Then it is withheld and logged once ([refusals.md](refusals.md)).

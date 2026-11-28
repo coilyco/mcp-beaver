@@ -195,8 +195,8 @@ func (s *Server) serverInfoPayload() map[string]any {
 		"status":        "ok",
 		"server":        s.name,
 		"mode":          mode,
-		"toolCount":     len(s.tools),
-		"tools":         projectedToolNames(s.tools),
+		"toolCount":     len(s.servedTools()),
+		"tools":         projectedToolNames(s.servedTools()),
 		"resourceCount": len(s.resources),
 		"promptCount":   len(s.prompts),
 	}

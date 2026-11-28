@@ -14,7 +14,7 @@ mcp-beaver pull my/private --upstream https://mcp.example/mcp --upstream-header 
 
 ## Scope
 
-`--scope` selects by what the upstream asserted, each step an ordered subset of the next, so widening adds lines without moving any. `read-only` (the default, and the only scope to deploy unread) takes `readOnlyHint: true`. `read-write` takes a hint either way. `all` adds undeclared tools. The rule is the hint, never the name: on 120 hinted tools, name screening caught 6 to 10 of 24 real mutators and missed `fire_billing_event` and `purchase_wizard` (mcp-beaver#118).
+`--scope` selects by what the upstream asserted, each step an ordered subset of the next, so widening adds lines without moving any. `read-only` (the flag default) is no longer the deploy default, since Kai's COI-3937 call made that `serve all` ([upstream.md](upstream.md)), and takes `readOnlyHint: true`. `read-write` takes a hint either way. `all` adds undeclared tools. The rule is the hint, never the name: name screening caught 6 to 10 of 24 real mutators (mcp-beaver#118).
 
 ## What the file carries and refuses
 

@@ -44,6 +44,8 @@ type UpstreamSpec struct {
 	Pins []ArgPin
 	// RateLimit is the sibling `rate-limit` node, nil when absent.
 	RateLimit *rateLimitConfig
+	// Policy is the sibling `serve all`, `deny`, and `accept` nodes.
+	Policy DenyPolicy
 }
 
 // WithheldTools names the stub tools this guardfile states, sorted. `lint`
@@ -80,6 +82,7 @@ func (u *UpstreamSpec) Options() ProxyOptions {
 		Confirmations: u.Confirmations,
 		Pins:          u.Pins,
 		RateLimit:     u.RateLimit,
+		Policy:        u.Policy,
 	}
 }
 
@@ -165,6 +168,22 @@ func ParseUpstreamSpec(specPath string, src []byte) (*UpstreamSpec, error) {
 	if err != nil {
 		return nil, err
 	}
+	spec.Policy, err = parseDenyPolicy(sources)
+	if err != nil {
+		return nil, err
+	}
+	if err := ValidateDenyPolicy(spec.Policy, up.Tools); err != nil {
+		return nil, err
+	}
+	// Under `serve all` the surface is the upstream's answer, which an offline
+	// parse cannot know, so the proxy checks the controls against it at
+	// connect. Offline, only a control naming a denied tool fails.
+	if spec.Policy.ServeAll {
+		if err := controlsNameNoDenied(spec); err != nil {
+			return nil, err
+		}
+		return spec, nil
+	}
 	// Against the DECLARED allowlist rather than the upstream's answer, so a
 	// control naming a tool nobody serves fails in `lint`, offline, rather
 	// than at connect. The proxy checks each again against what it selected.
@@ -243,6 +262,9 @@ var upstreamSiblings = map[string]bool{
 	"confirm":       true,
 	"pin":           true,
 	"rate-limit":    true,
+	"serve":         true,
+	"deny":          true,
+	"accept":        true,
 }
 
 func rejectUnprojectedSiblings(sources []guardSource) error {
@@ -274,4 +296,29 @@ func projectedSiblingNames() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// controlsNameNoDenied refuses a control that names a denied tool, since no
+// call would ever reach it, and a stub that would list one, since a denied
+// tool is absent from tools/list.
+func controlsNameNoDenied(spec *UpstreamSpec) error {
+	named := map[string]string{}
+	for tool := range spec.Confirmations {
+		named[tool] = "confirm"
+	}
+	for _, pin := range spec.Pins {
+		named[pin.Tool] = "pin"
+	}
+	for _, stub := range spec.Withheld {
+		named[stub.tool] = "withhold"
+		if stub.alternative != "" {
+			named[stub.alternative] = "withhold alternative"
+		}
+	}
+	for tool, node := range named {
+		if _, denied := spec.Policy.denied(tool); denied {
+			return fmt.Errorf("mcp-beaver: `%s` names tool %q, which `deny` refuses: nothing would apply it", node, tool)
+		}
+	}
+	return nil
 }

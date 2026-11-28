@@ -197,8 +197,35 @@ func validateUpstreamURL(raw string) error {
 // tools and then 25 on the same session shape, so a single reading produces
 // false negatives.
 func probeUpstream(ctx context.Context, endpoint string, client *http.Client) ([]PulledTool, error) {
-	if err := validateUpstreamURL(endpoint); err != nil {
+	listed, capture, err := listUpstream(ctx, endpoint, client)
+	if err != nil {
 		return nil, err
+	}
+	hints := capture.readOnlyHints()
+	out := make([]PulledTool, 0, len(listed))
+	for _, tool := range listed {
+		out = append(out, PulledTool{
+			Name:        tool.Name,
+			Description: tool.Description,
+			ReadOnly:    hints[tool.Name],
+		})
+	}
+	return out, nil
+}
+
+// ListUpstreamTools connects as pull does and returns the upstream's own
+// tools/list, for `lint-upstream --deny-check`.
+func ListUpstreamTools(ctx context.Context, endpoint string, headers []UpstreamHeader, providers ProviderSet, client *http.Client) ([]*mcp.Tool, error) {
+	if err := ValidateUpstreamHeaders(headers); err != nil {
+		return nil, err
+	}
+	tools, _, err := listUpstream(ctx, endpoint, withUpstreamHeaders(boundedUpstreamClient(client), headers, providers))
+	return tools, err
+}
+
+func listUpstream(ctx context.Context, endpoint string, client *http.Client) ([]*mcp.Tool, *rawToolsCapture, error) {
+	if err := validateUpstreamURL(endpoint); err != nil {
+		return nil, nil, err
 	}
 	capture := &rawToolsCapture{base: client.Transport}
 	probing := *client
@@ -208,33 +235,27 @@ func probeUpstream(ctx context.Context, endpoint string, client *http.Client) ([
 	session, err := mcp.NewClient(&mcp.Implementation{Name: "mcp-beaver-pull", Version: Version}, nil).
 		Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: &probing}, nil)
 	if err != nil {
-		return nil, fmt.Errorf("mcp-beaver: connect upstream %q: %w", endpoint, err)
+		return nil, nil, fmt.Errorf("mcp-beaver: connect upstream %q: %w", endpoint, err)
 	}
 	defer func() { _ = session.Close() }()
 	var listed []*mcp.Tool
 	for attempt := 0; attempt < 2; attempt++ {
 		res, err := session.ListTools(ctx, nil)
 		if err != nil {
-			return nil, fmt.Errorf("mcp-beaver: list upstream tools: %w", err)
+			return nil, nil, fmt.Errorf("mcp-beaver: list upstream tools: %w", err)
 		}
 		listed = res.Tools
 		if len(listed) > 0 {
 			break
 		}
 	}
-	hints := capture.readOnlyHints()
-	out := make([]PulledTool, 0, len(listed))
+	out := make([]*mcp.Tool, 0, len(listed))
 	for _, tool := range listed {
-		if tool == nil {
-			continue
+		if tool != nil {
+			out = append(out, tool)
 		}
-		out = append(out, PulledTool{
-			Name:        tool.Name,
-			Description: tool.Description,
-			ReadOnly:    hints[tool.Name],
-		})
 	}
-	return out, nil
+	return out, capture, nil
 }
 
 // rawToolsCapture tees every `tools/list` response body the SDK reads, so the

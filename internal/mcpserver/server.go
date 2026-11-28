@@ -5,11 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coilyco/umbra/http/mcpverb"
@@ -53,6 +55,10 @@ type Server struct {
 	telemetry      *instrumentation
 	requestTimeout time.Duration
 	closeFn        func() error
+	// refusal names why the proxy refuses an unlisted tool, when it knows.
+	refusal func(tool string) (string, bool)
+	// mu guards tools and handlers, which a full-set proxy extends at runtime.
+	mu sync.RWMutex
 }
 
 // SetRequestTimeout overrides the per-request bound. A non-positive value
@@ -374,41 +380,16 @@ type ProxyOptions struct {
 	// RateLimit is the `rate-limit` node. The bucket is built here rather than
 	// passed in, because the server name is its default key.
 	RateLimit *rateLimitConfig
+	// Policy is `serve all` with its denies, and the accepts. Zero is the
+	// closed allowlist every proxy served before COI-3937.
+	Policy DenyPolicy
 }
 
 // NewProxyWithOptions is the full upstream-proxy constructor. NewProxy and
 // NewProxyWithPins are the shorthands that predate it.
 func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string, allowTools []string, opts ProxyOptions) (*Server, error) {
 	pins, httpClient := opts.Pins, opts.HTTPClient
-	// The whole surface, resolved before the dial: the allowlist is exactly
-	// what the proxy will serve, since a snapshot fails closed on any tool the
-	// upstream does not, so every check below runs offline and a misstated
-	// control is a startup error rather than a connection attempt.
-	declared := declaredTools(allowTools)
-	infoTool, err := serverInfoTool(opts.ServerInfo, declared)
-	if err != nil {
-		return nil, err
-	}
-	surface := append([]*mcp.Tool{}, declared...)
-	if infoTool != nil {
-		surface = append(surface, infoTool)
-	}
-	stubTools, err := withheldTools(opts.Withheld, surface)
-	if err != nil {
-		return nil, err
-	}
-	surface = append(surface, stubTools...)
-	if err := validateConfirmations(opts.Confirmations, surface); err != nil {
-		return nil, err
-	}
-	instrumentation, err := newInstrumentation("upstream", surface)
-	if err != nil {
-		return nil, fmt.Errorf("initialize telemetry: %w", err)
-	}
-	// Validated before connecting: a pin naming an unserved tool means the
-	// operator believes a surface is scoped while nothing applies it, and that
-	// belief should not survive startup.
-	if err := ValidatePins(pins, allowTools); err != nil {
+	if err := ValidateDenyPolicy(opts.Policy, allowTools); err != nil {
 		return nil, err
 	}
 	if err := ValidatePinSources(pins, opts.Providers); err != nil {
@@ -423,37 +404,68 @@ func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string
 	if err != nil {
 		return nil, err
 	}
-	proxy, err := newProxyBackend(ctx, upstreamURL, allowTools, opts.Headers, opts.Providers, httpClient, instrumentation)
-	if err != nil {
-		return nil, err
+	var (
+		surface   proxySurface
+		telemetry *instrumentation
+		proxy     *proxyBackend
+	)
+	if !opts.Policy.ServeAll {
+		// The whole surface, resolved before the dial: the allowlist is exactly
+		// what the proxy will serve, since a snapshot fails closed on any tool
+		// the upstream does not, so a misstated control is a startup error
+		// rather than a connection attempt.
+		if surface, err = resolveProxySurface(allowTools, opts); err != nil {
+			return nil, err
+		}
+		if telemetry, err = newInstrumentation("upstream", surface.all); err != nil {
+			return nil, fmt.Errorf("initialize telemetry: %w", err)
+		}
+		if proxy, err = newProxyBackend(ctx, upstreamURL, allowTools, nil, opts.Headers, opts.Providers, httpClient, telemetry); err != nil {
+			return nil, err
+		}
+	} else {
+		// Under `serve all` the surface is the upstream's answer, so the same
+		// checks run once the snapshot has it.
+		if telemetry, err = newInstrumentation("upstream", nil); err != nil {
+			return nil, fmt.Errorf("initialize telemetry: %w", err)
+		}
+		if proxy, err = newProxyBackend(ctx, upstreamURL, nil, &opts.Policy, opts.Headers, opts.Providers, httpClient, telemetry); err != nil {
+			return nil, err
+		}
+		allowTools = proxy.allowlistCopy()
+		if surface, err = resolveProxySurface(allowTools, opts); err != nil {
+			_ = proxy.Close()
+			return nil, err
+		}
+		telemetry.addTools(surface.all...)
 	}
 	pinned := pinsByTool(pins)
 
 	selected := proxy.selectedTools()
 	served := append([]*mcp.Tool{}, selected...)
-	if infoTool != nil {
-		served = append(served, infoTool)
+	if surface.info != nil {
+		served = append(served, surface.info)
 	}
 	s := &Server{
 		name:           name,
 		specPath:       specPath,
-		tools:          append(served, stubTools...),
-		handlers:       make(map[string]mcp.ToolHandler, len(allowTools)+len(stubTools)+1),
+		tools:          append(served, surface.stubs...),
+		handlers:       make(map[string]mcp.ToolHandler, len(allowTools)+len(surface.stubs)+1),
 		upstreams:      []adminUpstreamResponse{{Kind: "mcp", Mode: "streamable-http", Auth: upstreamAuthScheme(opts.Headers)}},
 		oauth2Clients:  opts.Providers.names,
 		sdk:            newSDKServer(name, opts.Icons, opts.Instructions),
-		telemetry:      instrumentation,
+		telemetry:      telemetry,
 		requestTimeout: DefaultRequestTimeout,
 		closeFn:        proxy.Close,
+		refusal:        proxy.refusal,
 	}
-	for _, tool := range selected {
-		t := cloneTool(tool)
-		handler := proxy.toolHandler(tool.Name)
+	wrap := func(tool string) mcp.ToolHandler {
+		handler := proxy.toolHandler(tool)
 		// Inside the confirmation gate, matching spec mode: a call awaiting a
 		// human's accept must not hold an upstream slot, and a declined call
 		// must not have spent one.
 		handler = withRateLimit(limiter, handler)
-		if message, gated := opts.Confirmations[tool.Name]; gated {
+		if message, gated := opts.Confirmations[tool]; gated {
 			handler = withConfirmation(message, handler)
 		}
 		// Outermost, matching where spec mode puts its argument refusals: a
@@ -461,17 +473,62 @@ func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string
 		// spends no slot and asks no human to confirm what was going to be
 		// refused anyway. The scoped argument map is what everything below
 		// sees, so the upstream still receives it.
-		handler = withArgPins(pinned[tool.Name], opts.Providers, handler)
-		s.registerTool(t, handler)
+		return withArgPins(pinned[tool], opts.Providers, handler)
 	}
-	proxy.setOnAdmit(func(tool *mcp.Tool) { s.sdk.AddTool(cloneTool(tool), s.handlers[tool.Name]) })
+	for _, tool := range selected {
+		s.registerTool(cloneTool(tool), wrap(tool.Name))
+	}
+	proxy.setOnAdmit(func(tool *mcp.Tool) { s.sdk.AddTool(cloneTool(tool), s.handlerFor(tool.Name)) })
+	proxy.setOnNew(func(tool *mcp.Tool) {
+		telemetry.addTools(tool)
+		s.addTool(cloneTool(tool), wrap(tool.Name))
+	})
 	// After the proxied tools, and outside the bucket: the info tool reaches
 	// no upstream, so charging it would throttle a liveness probe on behalf of
 	// a service it never calls.
-	s.registerServerInfo(infoTool)
-	s.registerWithheld(opts.Withheld, stubTools)
+	s.registerServerInfo(surface.info)
+	s.registerWithheld(opts.Withheld, surface.stubs)
 	s.installMiddleware()
+	proxy.reserve(append([]*mcp.Tool{surface.info}, surface.stubs...))
+	proxy.start()
 	return s, nil
+}
+
+// proxySurface is what a proxy serves beside the upstream's own tools.
+type proxySurface struct {
+	info  *mcp.Tool
+	stubs []*mcp.Tool
+	all   []*mcp.Tool
+}
+
+// resolveProxySurface checks every control against the served allowlist and
+// mints the info tool and the stubs.
+func resolveProxySurface(allowTools []string, opts ProxyOptions) (proxySurface, error) {
+	var out proxySurface
+	declared := declaredTools(allowTools)
+	info, err := serverInfoTool(opts.ServerInfo, declared)
+	if err != nil {
+		return out, err
+	}
+	surface := append([]*mcp.Tool{}, declared...)
+	if info != nil {
+		surface = append(surface, info)
+	}
+	stubs, err := withheldTools(opts.Withheld, surface)
+	if err != nil {
+		return out, err
+	}
+	surface = append(surface, stubs...)
+	if err := validateConfirmations(opts.Confirmations, surface); err != nil {
+		return out, err
+	}
+	// A pin naming an unserved tool means the operator believes a surface is
+	// scoped while nothing applies it, and that belief should not survive
+	// startup.
+	if err := ValidatePins(opts.Pins, allowTools); err != nil {
+		return out, err
+	}
+	return proxySurface{info: info, stubs: stubs, all: surface}, nil
 }
 
 // declaredTools is the allowlist as bare tool contracts, for the checks that
@@ -489,7 +546,7 @@ func declaredTools(names []string) []*mcp.Tool {
 // them. `mcp-beaver lint` prints these so a consumer can read the minted surface
 // off the owning loader instead of writing a second parser for the same file.
 func (s *Server) ToolNames() []string {
-	return projectedToolNames(s.tools)
+	return projectedToolNames(s.servedTools())
 }
 
 // ToolMethod is one projected tool's resolved HTTP method, plus whether the
@@ -570,7 +627,7 @@ func (s *Server) VacatedControls() []string {
 // lint needs the two told apart: one is policy, the other is plumbing.
 func (s *Server) WithheldTools() []string {
 	var out []string
-	for _, tool := range s.tools {
+	for _, tool := range s.servedTools() {
 		if tool == nil {
 			continue
 		}
@@ -588,7 +645,7 @@ func (s *Server) WithheldTools() []string {
 // promised anything, and a read-only allowlist must not assume one.
 func (s *Server) NotReadOnly() []string {
 	var out []string
-	for _, tool := range s.tools {
+	for _, tool := range s.servedTools() {
 		if tool == nil {
 			continue
 		}
@@ -716,6 +773,11 @@ func (s *Server) installMiddleware() {
 						// server-side record of the refusal.
 						tool := toolFromRequest(req)
 						refusal := allowlistRefusal(tool)
+						if s.refusal != nil {
+							if why, ok := s.refusal(tool); ok {
+								refusal = toolError(errors.New(why))
+							}
+						}
 						logger.WarnContext(ctx, "tool call refused",
 							slog.String("tool", tool), slog.String("outcome", "tool_error"),
 							slog.String("reason", redactReason(firstTextContent(refusal))))
@@ -775,8 +837,31 @@ func (s *Server) registerTool(tool *mcp.Tool, handler mcp.ToolHandler) {
 	handler = withLogging(tool.Name, handler)
 	handler = s.telemetry.toolHandler(tool.Name, handler)
 	handler = s.withToolDeadline(handler)
+	s.mu.Lock()
 	s.handlers[tool.Name] = handler
+	s.mu.Unlock()
 	s.sdk.AddTool(tool, handler)
+}
+
+// addTool registers a tool the upstream added after startup.
+func (s *Server) addTool(tool *mcp.Tool, handler mcp.ToolHandler) {
+	s.mu.Lock()
+	s.tools = append(s.tools, tool)
+	s.mu.Unlock()
+	s.registerTool(tool, handler)
+}
+
+func (s *Server) handlerFor(name string) mcp.ToolHandler {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.handlers[name]
+}
+
+// servedTools is the served surface, copied under the lock.
+func (s *Server) servedTools() []*mcp.Tool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]*mcp.Tool(nil), s.tools...)
 }
 
 // withToolDeadline bounds one tool call at the handler, independent of how the

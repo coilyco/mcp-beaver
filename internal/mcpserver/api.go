@@ -40,8 +40,8 @@ func (s *Server) serveAPITool(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusNotFound, "tool not found")
 		return
 	}
-	handler, ok := s.handlers[name]
-	if !ok {
+	handler := s.handlerFor(name)
+	if handler == nil {
 		writeAPIError(w, http.StatusNotFound, "tool not found")
 		return
 	}
