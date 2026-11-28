@@ -169,3 +169,18 @@ func ReportDrift(tool string, admitted bool, detail string) {
 		sentry.CaptureMessage("upstream schema drift for tool " + tool + " (" + outcome + "): " + detail)
 	})
 }
+
+// ReportOAuth2Rotation alerts that a refresh_token client got a new refresh token.
+// It names the client only. The token itself never leaves tokenmint.
+func ReportOAuth2Rotation(client string) {
+	if !crashReportingActive() {
+		return
+	}
+	sentry.WithScope(func(scope *sentry.Scope) {
+		scope.SetLevel(sentry.LevelError)
+		scope.SetTag("alert", "true")
+		scope.SetTag("oauth2.client", client)
+		scope.SetFingerprint([]string{"oauth2-refresh-rotated", client})
+		sentry.CaptureMessage("oauth2 refresh token rotated for client " + client + "; the stored copy is stale until it is replaced")
+	})
+}

@@ -108,8 +108,23 @@ func parseOAuth2Client(n *kdl.Node) (tokenmint.Client, error) {
 				return tokenmint.Client{}, fmt.Errorf("mcp-beaver: `oauth2-client` %q auth-style %q is not %s or %s (fail-closed)", name, style, tokenmint.AuthStyleBasic, tokenmint.AuthStylePost)
 			}
 			client.AuthStyle = style
+		case "grant":
+			grant, err := oneStringArg(child, "grant")
+			if err != nil {
+				return tokenmint.Client{}, err
+			}
+			if err := checkGrant(name, grant); err != nil {
+				return tokenmint.Client{}, err
+			}
+			client.Grant = grant
+		case "refresh-token":
+			source, err := parseValueSource(child, name)
+			if err != nil {
+				return tokenmint.Client{}, err
+			}
+			client.RefreshToken = source
 		default:
-			return tokenmint.Client{}, fmt.Errorf("mcp-beaver: unknown `oauth2-client` child %q on %q (want token-url | client-id | client-secret | scope | auth-style; fail-closed)", child.Name(), name)
+			return tokenmint.Client{}, fmt.Errorf("mcp-beaver: unknown `oauth2-client` child %q on %q (want token-url | client-id | client-secret | scope | auth-style | grant | refresh-token; fail-closed)", child.Name(), name)
 		}
 	}
 	return client, validateOAuth2Client(client)
@@ -129,6 +144,10 @@ func validateOAuth2Client(client tokenmint.Client) error {
 		return fmt.Errorf("mcp-beaver: `oauth2-client` %q needs a `client-id`", client.Name)
 	case client.ClientSecret.Provider == "":
 		return fmt.Errorf("mcp-beaver: `oauth2-client` %q needs a `client-secret <provider> \"<address>\"`", client.Name)
+	case client.Grant == tokenmint.GrantRefreshToken && client.RefreshToken.Provider == "":
+		return fmt.Errorf("mcp-beaver: `oauth2-client` %q uses grant refresh_token and needs a `refresh-token <provider> \"<address>\"`", client.Name)
+	case client.Grant != tokenmint.GrantRefreshToken && client.RefreshToken.Provider != "":
+		return fmt.Errorf("mcp-beaver: `oauth2-client` %q sets `refresh-token` but its grant is not refresh_token, so the token would be ignored", client.Name)
 	}
 	return nil
 }
@@ -152,6 +171,14 @@ func parseValueSource(n *kdl.Node, owner string) (valuesource.Source, error) {
 	return source, nil
 }
 
+// checkGrant refuses a grant tokenmint does not mint, rather than falling back to one.
+func checkGrant(name, grant string) error {
+	if grant != tokenmint.GrantClientCredentials && grant != tokenmint.GrantRefreshToken {
+		return fmt.Errorf("mcp-beaver: `oauth2-client` %q grant %q is not %s or %s (fail-closed)", name, grant, tokenmint.GrantClientCredentials, tokenmint.GrantRefreshToken)
+	}
+	return nil
+}
+
 // OAuth2ClientNames reports the declared client names for `/admin` and `lint`.
 // Names only: never an endpoint, never a credential, never a token.
 func (s *Server) OAuth2ClientNames() []string {
@@ -160,7 +187,7 @@ func (s *Server) OAuth2ClientNames() []string {
 
 // oauth2ClientFields are the keys the CLI form accepts, listed once so the
 // parser and its error message cannot drift.
-var oauth2ClientFields = []string{"name", "token-url", "client-id", "client-secret", "scope", "auth-style"}
+var oauth2ClientFields = []string{"name", "token-url", "client-id", "client-secret", "scope", "auth-style", "grant", "refresh-token"}
 
 // ParseOAuth2Client reads the `serve-upstream` CLI form, which is the guardfile
 // node flattened into one flag because upstream mode mounts no guardfile:
@@ -191,7 +218,7 @@ func ParseOAuth2Client(raw string) (tokenmint.Client, error) {
 		case "client-id":
 			client.ClientID = value
 		case "client-secret":
-			source, err := parseSpanSource(value, client.Name)
+			source, err := parseSpanSource(value, client.Name, "client-secret")
 			if err != nil {
 				return tokenmint.Client{}, err
 			}
@@ -205,6 +232,17 @@ func ParseOAuth2Client(raw string) (tokenmint.Client, error) {
 				return tokenmint.Client{}, fmt.Errorf("mcp-beaver: oauth2 client %q auth-style %q is not %s or %s (fail-closed)", client.Name, value, tokenmint.AuthStyleBasic, tokenmint.AuthStylePost)
 			}
 			client.AuthStyle = value
+		case "grant":
+			if err := checkGrant(client.Name, value); err != nil {
+				return tokenmint.Client{}, err
+			}
+			client.Grant = value
+		case "refresh-token":
+			source, err := parseSpanSource(value, client.Name, "refresh-token")
+			if err != nil {
+				return tokenmint.Client{}, err
+			}
+			client.RefreshToken = source
 		default:
 			return tokenmint.Client{}, fmt.Errorf("mcp-beaver: oauth2 client %q names unknown field %q (want %s; fail-closed)", raw, key, strings.Join(oauth2ClientFields, " | "))
 		}
@@ -217,25 +255,25 @@ func ParseOAuth2Client(raw string) (tokenmint.Client, error) {
 
 // parseSpanSource reads the `{provider:address}` span the header grammar uses,
 // so a credential is addressed one way across both flags.
-func parseSpanSource(value, name string) (valuesource.Source, error) {
+func parseSpanSource(value, name, field string) (valuesource.Source, error) {
 	body, ok := strings.CutPrefix(value, string(upstreamHeaderOpen))
 	if !ok {
-		return valuesource.Source{}, fmt.Errorf("mcp-beaver: oauth2 client %q: client-secret must be a {provider:address} span, e.g. {env:MOXN_CLIENT_SECRET}, so the secret never sits in argv", name)
+		return valuesource.Source{}, fmt.Errorf("mcp-beaver: oauth2 client %q: %s must be a {provider:address} span, e.g. {env:MOXN_CLIENT_SECRET}, so the secret never sits in argv", name, field)
 	}
 	body, ok = strings.CutSuffix(body, string(upstreamHeaderClose))
 	if !ok {
-		return valuesource.Source{}, fmt.Errorf("mcp-beaver: oauth2 client %q: client-secret span is missing its closing %q", name, string(upstreamHeaderClose))
+		return valuesource.Source{}, fmt.Errorf("mcp-beaver: oauth2 client %q: %s span is missing its closing %q", name, field, string(upstreamHeaderClose))
 	}
 	provider, address, found := strings.Cut(body, ":")
 	if !found {
-		return valuesource.Source{}, fmt.Errorf("mcp-beaver: oauth2 client %q: client-secret {%s} must be {<provider>:<address>}", name, body)
+		return valuesource.Source{}, fmt.Errorf("mcp-beaver: oauth2 client %q: %s {%s} must be {<provider>:<address>}", name, field, body)
 	}
 	provider, address = strings.TrimSpace(provider), strings.TrimSpace(address)
 	if provider == "" || address == "" {
-		return valuesource.Source{}, fmt.Errorf("mcp-beaver: oauth2 client %q: client-secret needs a non-empty provider and address", name)
+		return valuesource.Source{}, fmt.Errorf("mcp-beaver: oauth2 client %q: %s needs a non-empty provider and address", name, field)
 	}
 	if _, ok := valuesource.Builtins()[provider]; !ok {
-		return valuesource.Source{}, fmt.Errorf("mcp-beaver: oauth2 client %q: client-secret names unknown provider %q (a minted value cannot seed a mint)", name, provider)
+		return valuesource.Source{}, fmt.Errorf("mcp-beaver: oauth2 client %q: %s names unknown provider %q (a minted value cannot seed a mint)", name, field, provider)
 	}
 	return valuesource.Source{Provider: provider, Address: address}, nil
 }

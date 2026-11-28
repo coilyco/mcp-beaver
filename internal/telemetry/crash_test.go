@@ -219,3 +219,21 @@ func TestDriftReportsNothingWithoutADSN(t *testing.T) {
 		t.Fatal("an event was sent with reporting off")
 	}
 }
+
+func TestOAuth2RotationIsAnErrorAlertNamingOnlyTheClient(t *testing.T) {
+	transport := withCapturedCrashes(t)
+
+	ReportOAuth2Rotation("spotify")
+
+	events := transport.sent()
+	if len(events) != 1 {
+		t.Fatalf("events = %d, want 1", len(events))
+	}
+	event := events[0]
+	if event.Level != sentry.LevelError || event.Tags["alert"] != "true" || event.Tags["oauth2.client"] != "spotify" {
+		t.Fatalf("event = level %v tags %v, want an error alert tagged with the client", event.Level, event.Tags)
+	}
+	if !strings.Contains(event.Message, "spotify") {
+		t.Fatalf("message %q does not name the client", event.Message)
+	}
+}

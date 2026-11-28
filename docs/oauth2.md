@@ -29,8 +29,10 @@ The secret is a `{provider:address}` span, as `--upstream-header` requires, sinc
 - A client secret resolved through `oauth2` itself is refused, since a minted value cannot seed a mint.
 - `{oauth2:typo}` naming no declared client is a **build error**, not a first-call 401, so `lint` catches it in CI.
 
-**One registry.** Six sites once called `valuesource.Builtins()` separately, two of them validators, so a consumer-registered provider resolved at runtime and was rejected at validation. They now share one `ProviderSet` per server, which also stops a minted provider's token cache re-minting every call.
-
 **Never leaves the process.** `/admin/describe` reports `oauth2Clients` by name only, with no token, secret, or endpoint. A failed mint names the endpoint with the credential redacted (tested in umbra).
 
-Out of scope: `authorization_code` and `refresh_token` grants, which need a browser flow (#82), and a durable-password-for-token session bootstrap (#91).
+## A consented user token
+
+`grant "refresh_token"` plus `refresh-token <provider> "<address>"` (CLI: `grant=refresh_token,refresh-token={env:...}`) mints from a token consented once in a browser, read per call so a re-consent needs no restart. A rotated refresh token lives only in memory, so the server raises a Sentry alert naming the client, never the token (COI-3887).
+
+Out of scope: the `authorization_code` grant itself, which needs a browser (#82), and a durable-password-for-token session bootstrap (#91).

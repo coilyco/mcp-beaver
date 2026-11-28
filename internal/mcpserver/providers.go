@@ -2,12 +2,15 @@ package mcpserver
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
 
 	"github.com/coilyco/umbra/pkg/tokenmint"
 	"github.com/coilyco/umbra/pkg/valuesource"
+
+	internaltelemetry "github.com/coilyco/mcp-beaver/internal/telemetry"
 )
 
 // ProviderSet is the ONE value registry a server resolves and validates
@@ -44,6 +47,13 @@ func NewProviderSet(clients []tokenmint.Client, httpClient *http.Client) (Provid
 	if err != nil {
 		return ProviderSet{}, fmt.Errorf("mcp-beaver: build oauth2 clients: %w", err)
 	}
+	// The rotated token lives only in this process, so a restart presents the
+	// stale stored one. Both reports carry the client name and never the token.
+	registry.OnRotate(func(client string) {
+		logger.Error("oauth2 refresh token rotated; the stored copy is stale until it is replaced",
+			slog.String("oauth2_client", client))
+		internaltelemetry.ReportOAuth2Rotation(client)
+	})
 	return ProviderSet{
 		providers: valuesource.Merge(map[string]valuesource.Provider{oauth2Provider: registry.Provider()}),
 		names:     registry.Names(),
