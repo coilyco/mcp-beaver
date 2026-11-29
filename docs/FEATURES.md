@@ -32,6 +32,7 @@ mcp-beaver turns an umbra Guardfile (`.mcp.kdl`) into a guarded MCP server with 
 - [telemetry.md](telemetry.md) - logs, OpenTelemetry, Sentry crashes.
 - [ci.md](ci.md) - the gate, the image, the publish.
 - [chart.md](chart.md) - the one chart, which lives in deploy.
+- [runbook.md](runbook.md) - alerts, rollbacks, secrets, denies, and image bumps.
 
 ## See also
 [README.md](../README.md) and [AGENTS.md](../AGENTS.md).
