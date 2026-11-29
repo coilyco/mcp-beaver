@@ -8,7 +8,7 @@ ward:
 
 `mcp-beaver` turns an umbra Guardfile into a guarded MCP server with an
 automatic matching HTTP tool API, and ships the generic runtime as an OCI
-image plus Helm chart. The module, the binary, the chart, and the served
+image that deploy's one chart runs. The module, the binary, and the served
 `mcp_beaver_info` tool all carry that name.
 
 ## The old name, and where it still belongs
@@ -28,8 +28,8 @@ uninstall it. That is the tap's and the bucket's business, not this repo's.
 
 ## Project shape
 
-The Go runtime lives at `cmd/mcp-beaver` and `internal/`, the generic Helm
-chart at `chart/`, and the guardfile examples under `examples/`. `docs/` holds
+The Go runtime lives at `cmd/mcp-beaver` and `internal/`, and the guardfile
+examples under `examples/`. The chart is deploy's ([docs/chart.md](docs/chart.md)). `docs/` holds
 the design and feature pages the README points at.
 `scripts/registry-probe/` is the Python prototype behind #119, described in
 [docs/pull.md](docs/pull.md), and ships in nothing.

@@ -36,10 +36,6 @@ jobs:
         run: go test ./...
       - name: lint examples
         run: just lint-examples
-      - name: lint chart
-        run: just helm-lint-chart
-      - name: check app mount
-        run: just check-app-mount
 
       - name: Alert Sentry on main failure
         if: ${{ failure() && github.ref == 'refs/heads/main' }}

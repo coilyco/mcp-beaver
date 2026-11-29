@@ -1,6 +1,6 @@
 # Features
 
-mcp-beaver turns an umbra Guardfile (`.mcp.kdl`) into a guarded MCP server with a matching HTTP tool API, shipped as one generic runtime image and one Helm chart. Every `can` grant becomes one MCP tool and one `POST /api/{tool-name}` endpoint, with no per-server Go, Dockerfile, handler, or input schema. Tracking: coilysiren/inbox#164, coilyco-bridge/deploy#40.
+mcp-beaver turns an umbra Guardfile (`.mcp.kdl`) into a guarded MCP server with a matching HTTP tool API, shipped as one generic runtime image that deploy's one chart runs. Every `can` grant becomes one MCP tool and one `POST /api/{tool-name}` endpoint, with no per-server Go, Dockerfile, handler, or input schema. Tracking: coilysiren/inbox#164, coilyco-bridge/deploy#40.
 
 ## Design
 **The spec configures the image interior**: which upstream API, how it authenticates, which grants become tools. Exposure (Deployment, Service, ingress, tailnet route, mounted Secret) is the chart's job and `deploy` rolls it out. The spec never reaches into a chart, and the chart mounts the `.mcp.kdl` as an opaque blob it never parses.
@@ -31,7 +31,7 @@ mcp-beaver turns an umbra Guardfile (`.mcp.kdl`) into a guarded MCP server with 
 - [refusals.md](refusals.md) - undeclared arguments and unlisted tools.
 - [telemetry.md](telemetry.md) - logs, OpenTelemetry, Sentry crashes.
 - [ci.md](ci.md) - the gate, the image, the publish.
-- [chart.md](chart.md), [chart-values.md](chart-values.md) - the Helm chart.
+- [chart.md](chart.md) - the one chart, which lives in deploy.
 
 ## See also
 [README.md](../README.md) and [AGENTS.md](../AGENTS.md).

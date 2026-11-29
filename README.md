@@ -127,22 +127,12 @@ inbound itself. Guardfile `auth` configures mcp-beaver's own credential to the
 upstream service, which is a different direction from the caller's credential to
 mcp-beaver.
 
-## Ships as image plus chart
+## Ships as one image
 
-```sh
-helm upgrade --install skillsmp mcp-beaver \
-  -f skillsmp.values.yaml \
-  --set-file spec=skillsmp.mcp.kdl \
-  --set image.tag=<built-runtime-sha>
-```
-
-Deploying an MCP is a values file plus `helm upgrade`. One generic image serves
-every guardfile, so a new service reuses the image the last one built. The chart
-templates the auth-neutral runtime layer, and in spec mode it stays spec-opaque
-and leaves the guardfile unparsed.
-[`deploy`](https://forgejo.coilysiren.me/coilyco-bridge/deploy) owns public
-ingress, authentication, TLS, DNS, and rollout. See
-[docs/chart.md](docs/chart.md).
+One generic image serves every guardfile, so a new service reuses the image the
+last one built. Every release runs `coilyco/deploy`'s one chart, which mounts the
+guardfile without parsing it. `deploy` owns ingress, authentication, TLS, DNS,
+and rollout. See [docs/chart.md](docs/chart.md).
 
 Every push to canonical `main` publishes the runtime as
 `ghcr.io/coilyco/mcp-beaver:<full-source-sha>`, and the publisher verifies the

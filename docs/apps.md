@@ -30,6 +30,6 @@ helm upgrade --install things mcp-beaver --set-file spec=things.mcp.kdl \
   --set-file widgets[0].content=widgets/things.html --set widgets[0].path=widgets/things.html
 ```
 
-`path` is spelled as the guardfile spells it. A missing `content`, a `..`, or two paths colliding on one ConfigMap key fail at template time. Widgets are base64-encoded into the ConfigMap, a third over their size against its 1 MiB cap, and the chart refuses first. `just check-app-mount` renders the chart, projects the mount as kubelet does, and lints it with the real runtime. A flattened guardfile is no different ([inherit.md](inherit.md)).
+`path` is spelled as the guardfile spells it. A missing `content`, a `..`, or two paths colliding on one ConfigMap key fail at template time. Widgets are base64-encoded into the ConfigMap, a third over their size against its 1 MiB cap, and the chart refuses first. deploy's `just test-ingress-public-authed-chart` checks that each widget lands at its guardfile path. A flattened guardfile is no different ([inherit.md](inherit.md)).
 
 Example: `examples/guardfile-siblings.mcp.kdl` with `examples/widgets/things.html`. Wire shapes follow `@modelcontextprotocol/ext-apps` (2026-01-26), and `_meta` carries the flat `ui/resourceUri` too, for older hosts.

@@ -16,6 +16,5 @@ excludes = [
   ".pre-commit-config.yaml",
   "cmd/**",
   "internal/**",
-  "chart/**",
   "examples/**",
 ]
