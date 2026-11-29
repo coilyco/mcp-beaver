@@ -1,28 +1,29 @@
-# The mcp-beaver Helm chart
+# The chart
 
-The auth-neutral distribution vehicle: one chart, one runtime image, many releases. It mounts a `.mcp.kdl` guardfile or wraps an existing streamable-HTTP MCP with an exact tool allowlist, so adding an MCP runtime is a values file plus `helm upgrade`.
+mcp-beaver ships one runtime image and no chart of its own. Every release runs
+`coilyco/deploy`'s `charts/ingress-public-authed`, the one chart since COI-3937.
+Its values reference is deploy's `ingress-public-authed` skill. The image is spec-opaque:
+the chart mounts the `.mcp.kdl` without parsing it, and the spec never reaches into the chart.
 
-```sh
-helm upgrade --install skillsmp mcp-beaver -f skillsmp.values.yaml \
-  --set-file spec=skillsmp.mcp.kdl --set image.tag=<built-runtime-sha>
-```
+## How the runtime's modes map to it
 
-The chart is spec-opaque: it never parses the `.mcp.kdl`, and the spec never reaches into the chart. `deploy` composes this contract with its exposure charts and owns rollout. Values: [chart-values.md](chart-values.md).
+- **Spec mode** mounts the guardfile at `/spec/<specName>.mcp.kdl` and runs `serve` on it. A
+  swagger-resolved guardfile's API document rides beside it as `apiDocument`
+  ([spec-mode.md](spec-mode.md)), and each `app file=` widget as a `widgets` entry ([apps.md](apps.md)).
+- **Upstream mode** takes either the `upstream` values (URL, exact `tools`, `pins`, `headers`,
+  `oauth2Clients`), or an `mcp-upstream` guardfile in `spec`, mounted and passed to
+  `serve-upstream`. A guardfile is how `serve all` with named denies deploys ([upstream.md](upstream.md)).
+  The chart refuses the two together, as `serve-upstream` does.
+- **Sidecars.** `extraContainers` works in both modes. Upstream mode wraps a co-located MCP
+  that `serve-upstream` snapshots and proxies. Since the container is digest-pinned beside
+  the long-lived session, its tool list cannot drift underneath it. Spec mode wraps a
+  co-located plain-HTTP service with `base-url` at `127.0.0.1`.
+- **Readiness with a spec-mode sidecar.** mcp-beaver binds at once and answers `tools/list`
+  while the sidecar still loads, so gate readiness on the sidecar's own port, which the pod
+  shares, or the pod goes Ready with its data plane down.
 
-## What it templates
+## Verify
 
-- `configmap-spec.yaml` wherever a `spec` is mounted, putting the `.mcp.kdl` at `/spec/<name>.mcp.kdl` beside any `widgets` ([apps.md](apps.md)). The volume lists what it projects, so a key without a matching item stays unmounted.
-- `deployment.yaml` renders the runtime in spec or upstream mode, injects application tokens when asked, and appends optional co-located containers.
-- `service.yaml` renders a ClusterIP, or a NodePort when `service.nodePort` is set.
-- `externalsecret.yaml` pulls each SSM-path `secret` entry into the environment variable the guardfile names.
-
-## Upstream mode, as values or as a guardfile
-
-`runtime.mode: upstream` carries both ways to reach a passthrough proxy. Set the `upstream` block and the chart renders `serve-upstream` with `--upstream`, `--tool`, `--upstream-header`, and `--oauth2-client`. Set `spec` to an `mcp-upstream` guardfile instead and it mounts as in spec mode and runs `serve-upstream /spec/<specName>.mcp.kdl`. The file names the endpoint, allowlist, credential, and server, so the chart refuses `upstream.url`, `.name`, `.tools`, `.headers`, and `.oauth2Clients` beside it, and `upstream.connectTimeout` still applies. `just helm-template-upstream-spec` renders it from `examples/` ([upstream.md](upstream.md)).
-
-## Sidecars, upgrades, exposure
-
-- **`extraContainers`** works in both modes: the chart appends it with no mode condition, and only the runtime args, the `/spec` mount, and the volumes are mode-conditional. **Upstream mode** wraps a sidecar that already speaks MCP, which `serve-upstream` snapshots and proxies. **Spec mode** wraps a sidecar speaking plain HTTP JSON, with `base-url` at `127.0.0.1` since containers share a network namespace. That serves a bundled dataset with no third-party limits or uptime.
-- **Upgrading a release installed as `ward-mcp`** cannot be in place if `nameOverride` changes, because the Deployment's `spec.selector` is immutable. Reinstall, or keep the old `nameOverride`.
-- **Exposure is the consumer's.** The chart renders no Ingress, auth proxy, identity provider, certificate, DNS record, or RFC 9728 metadata endpoint. `deploy`'s shared `charts/ingress-public-authed` owns the fleet gate.
-- **Verify** with `helm lint chart/` and `helm template` offline in both modes, then `GET /healthz` and one `tools/list` live.
+Render offline with `helm template` from a deploy checkout, then `GET /healthz` and one
+`tools/list` live. deploy's `just test-ingress-public-authed-chart` covers the guardfile-upstream,
+widget, API-document and `oauth2Clients` shapes.

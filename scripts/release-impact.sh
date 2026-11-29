@@ -2,7 +2,7 @@
 # Decide whether one validated revision should publish a release.
 #
 # The train advances only on a diff that touches what it ships, so a docs or
-# chart commit does not mint a version nobody can tell apart from the last one.
+# examples commit does not mint a version nobody can tell apart from the last one.
 # The comparison runs from the previous release tag rather than the pushed
 # range, so a revision that follows an unpublished one still publishes.
 set -eu

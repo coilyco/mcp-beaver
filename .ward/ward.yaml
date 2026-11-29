@@ -2,6 +2,6 @@
 # The path is pinned upstream by check_catalog_block, hence the file survives.
 
 catalog:
-  description: "Guarded MCP server runtime: serves a KDL guardfile as an auth-neutral MCP surface over streamable HTTP, lints guardfiles and upstream allowlists, and ships as one generic image plus a Helm chart."
+  description: "Guarded MCP server runtime: serves a KDL guardfile as an auth-neutral MCP surface over streamable HTTP, lints guardfiles and upstream allowlists, and ships as one generic image that deploy's one chart runs."
   dependsOn:
     - coilyco-flight-deck/umbra

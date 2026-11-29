@@ -12,8 +12,8 @@
 // data ships in the sidecar image. `restrict` still bounds the surface exactly
 // as it would against a remote host.
 //
-// See examples/sidecar.values.yaml for the pod shape, and docs/chart.md for
-// the readiness decision this shape forces.
+// See docs/chart.md for the pod shape and the readiness decision this shape
+// forces.
 wrap ward mcp gazetteer {
     // The co-located container, reached over the pod's loopback.
     base-url "127.0.0.1:8001"
