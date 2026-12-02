@@ -357,6 +357,10 @@ type ProxyOptions struct {
 	// Instructions is the guardfile's own text under the shared policy
 	// sentence, which an `mcp-upstream` file can state and a flag cannot.
 	Instructions string
+	// DescriptionPrefix goes at the front of every served tool's description,
+	// so each names the scope the server acts in. An `mcp-upstream` file can
+	// state it and a flag cannot. See projectServed.
+	DescriptionPrefix string
 	// Withheld are the `withhold` stubs an `mcp-upstream` guardfile states.
 	// They reach no upstream and hold no credential: the proxy mints them
 	// beside the allowlist so a deliberate omission is readable in
@@ -441,10 +445,21 @@ func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string
 	}
 	pinned := pinsByTool(pins)
 
+	// What clients see differs from what the proxy accepted: pinned arguments
+	// leave the schema and the description names the scope. The accepted
+	// contract stays the upstream's own. See projectServed.
+	project := func(tool *mcp.Tool) *mcp.Tool { return projectServed(tool, pinned[tool.Name], opts.DescriptionPrefix) }
 	selected := proxy.selectedTools()
-	served := append([]*mcp.Tool{}, selected...)
+	served := make([]*mcp.Tool, 0, len(selected)+1)
+	for _, tool := range selected {
+		served = append(served, project(tool))
+	}
 	if surface.info != nil {
+		surface.info = project(surface.info)
 		served = append(served, surface.info)
+	}
+	for i, stub := range surface.stubs {
+		surface.stubs[i] = project(stub)
 	}
 	s := &Server{
 		name:           name,
@@ -475,13 +490,13 @@ func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string
 		// sees, so the upstream still receives it.
 		return withArgPins(pinned[tool], opts.Providers, handler)
 	}
-	for _, tool := range selected {
+	for _, tool := range served[:len(selected)] {
 		s.registerTool(cloneTool(tool), wrap(tool.Name))
 	}
-	proxy.setOnAdmit(func(tool *mcp.Tool) { s.sdk.AddTool(cloneTool(tool), s.handlerFor(tool.Name)) })
+	proxy.setOnAdmit(func(tool *mcp.Tool) { s.sdk.AddTool(project(tool), s.handlerFor(tool.Name)) })
 	proxy.setOnNew(func(tool *mcp.Tool) {
 		telemetry.addTools(tool)
-		s.addTool(cloneTool(tool), wrap(tool.Name))
+		s.addTool(project(tool), wrap(tool.Name))
 	})
 	// After the proxied tools, and outside the bucket: the info tool reaches
 	// no upstream, so charging it would throttle a liveness probe on behalf of

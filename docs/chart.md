@@ -22,6 +22,16 @@ the chart mounts the `.mcp.kdl` without parsing it, and the spec never reaches i
   while the sidecar still loads, so gate readiness on the sidecar's own port, which the pod
   shares, or the pod goes Ready with its data plane down.
 
+## What a deployed proxy shows clients
+
+A guardfile in `spec` is the only way to state these, and the flags state none.
+
+- **A pin leaves the schema.** Its argument is gone from `properties` and `required` in `tools/list`. The call still injects it, accepts the pinned value, and refuses any other.
+- **`description-prefix "Acts as kai@example.com."`** leads every served description, info tool and stubs included, at most 200 characters. It names the account, so two connectors for different accounts cannot be confused.
+- **`instructions`** sets the `initialize` text.
+
+Drift is judged on the upstream's own schema, so none of this changes a verdict.
+
 ## Verify
 
 Render offline with `helm template` from a deploy checkout, then `GET /healthz` and one
