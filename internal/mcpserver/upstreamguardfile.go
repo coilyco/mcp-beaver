@@ -30,6 +30,9 @@ type UpstreamSpec struct {
 	Providers ProviderSet
 	// Instructions is the sibling `instructions` text, empty when absent.
 	Instructions string
+	// DescriptionPrefix is the sibling `description-prefix` text, put at the
+	// front of every served tool's description. Empty when absent.
+	DescriptionPrefix string
 	// Withheld is the sibling `withhold` stubs, validated against the
 	// allowlist above so a stub cannot shadow a granted tool.
 	Withheld []withheldStub
@@ -73,16 +76,17 @@ func (u *UpstreamSpec) ServerInfoTool() string {
 // Options is the proxy configuration this guardfile stands for.
 func (u *UpstreamSpec) Options() ProxyOptions {
 	return ProxyOptions{
-		Headers:       u.Headers,
-		Providers:     u.Providers,
-		Instructions:  u.Instructions,
-		Withheld:      u.Withheld,
-		Icons:         u.Icons,
-		ServerInfo:    u.ServerInfo,
-		Confirmations: u.Confirmations,
-		Pins:          u.Pins,
-		RateLimit:     u.RateLimit,
-		Policy:        u.Policy,
+		Headers:           u.Headers,
+		Providers:         u.Providers,
+		Instructions:      u.Instructions,
+		DescriptionPrefix: u.DescriptionPrefix,
+		Withheld:          u.Withheld,
+		Icons:             u.Icons,
+		ServerInfo:        u.ServerInfo,
+		Confirmations:     u.Confirmations,
+		Pins:              u.Pins,
+		RateLimit:         u.RateLimit,
+		Policy:            u.Policy,
 	}
 }
 
@@ -141,6 +145,10 @@ func ParseUpstreamSpec(specPath string, src []byte) (*UpstreamSpec, error) {
 		return nil, err
 	}
 	spec.Instructions, err = parseInstructions(sources)
+	if err != nil {
+		return nil, err
+	}
+	spec.DescriptionPrefix, err = parseDescriptionPrefix(sources)
 	if err != nil {
 		return nil, err
 	}
@@ -253,18 +261,19 @@ func upstreamAuthHeaders(auth guardfile.Auth, providers ProviderSet) ([]Upstream
 //
 // `description` is umbra's own, read by the parse above rather than here.
 var upstreamSiblings = map[string]bool{
-	"description":   true,
-	"instructions":  true,
-	"oauth2-client": true,
-	"withhold":      true,
-	"icon":          true,
-	"server-info":   true,
-	"confirm":       true,
-	"pin":           true,
-	"rate-limit":    true,
-	"serve":         true,
-	"deny":          true,
-	"accept":        true,
+	"description":        true,
+	"instructions":       true,
+	"description-prefix": true,
+	"oauth2-client":      true,
+	"withhold":           true,
+	"icon":               true,
+	"server-info":        true,
+	"confirm":            true,
+	"pin":                true,
+	"rate-limit":         true,
+	"serve":              true,
+	"deny":               true,
+	"accept":             true,
 }
 
 func rejectUnprojectedSiblings(sources []guardSource) error {
