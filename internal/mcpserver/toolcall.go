@@ -91,12 +91,12 @@ func sqlResultTruncated(result any) bool {
 	return cut
 }
 
-// toolError redacts before the caller sees it. The log line was redacted and
-// the caller's copy of the same string was not. See docs/refusals.md.
+// toolError redacts and shortens before the caller sees it. The log line was
+// redacted and the caller's copy was not. See docs/refusals.md.
 func toolError(err error) *mcp.CallToolResult {
 	out := &mcp.CallToolResult{}
-	if redacted := redactSecretPaths(err.Error()); redacted != err.Error() {
-		err = errors.New(redacted)
+	if said := shortenErrorBody(redactSecretPaths(err.Error())); said != err.Error() {
+		err = errors.New(said)
 	}
 	out.SetError(err)
 	return out
