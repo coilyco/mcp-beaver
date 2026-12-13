@@ -18,6 +18,7 @@ the chart mounts the `.mcp.kdl` without parsing it, and the spec never reaches i
   that `serve-upstream` snapshots and proxies. Since the container is digest-pinned beside
   the long-lived session, its tool list cannot drift underneath it. Spec mode wraps a
   co-located plain-HTTP service with `base-url` at `127.0.0.1`.
+- **`redis-mcp`.** A sidecar run as `command: [redis-mcp]` with `REDIS_ADDR` and `REDIS_PASSWORD`, loopback only, guarded by `examples/redis-upstream.mcp.kdl`.
 - **Readiness with a spec-mode sidecar.** mcp-beaver binds at once and answers `tools/list`
   while the sidecar still loads, so gate readiness on the sidecar's own port, which the pod
   shares, or the pod goes Ready with its data plane down.
@@ -34,6 +35,5 @@ Drift is judged on the upstream's own schema, so none of this changes a verdict.
 
 ## Verify
 
-Render offline with `helm template` from a deploy checkout, then `GET /healthz` and one
-`tools/list` live. deploy's `just test-ingress-public-authed-chart` covers the guardfile-upstream,
-widget, API-document and `oauth2Clients` shapes.
+Render offline with `helm template` from a deploy checkout, then `GET /healthz` and one `tools/list` live.
+deploy's `just test-ingress-public-authed-chart` covers the guardfile-upstream, widget, API-document and `oauth2Clients` shapes.
