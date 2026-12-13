@@ -2,8 +2,8 @@
 
 `mcp-beaver serve-upstream --upstream <mcp-url>` snapshots a streamable-HTTP MCP upstream's served tool contracts and exposes them over MCP and HTTP: an exact `--tool` allowlist, or `--serve-all` minus denies, the deploy default since COI-3937.
 
-- **Projection** - each served tool becomes one MCP tool and one HTTP endpoint with its contract. An unknown tool is a tool error, not a wider surface.
-- **Drift** - each call, and every 10 idle minutes, compares a tool with its accepted contract. A `readOnlyHint` tool gaining only optional arguments is re-advertised, any other change refuses that tool alone, and each sends one `alert=true` Sentry event (COI-3608).
+- **Projection** - each served tool is one MCP tool and one HTTP endpoint. An unknown tool is a tool error.
+- **Drift** - each call, and every 10 idle minutes, compares a tool with its accepted contract. A `readOnlyHint` tool gaining only optional arguments is re-advertised (more under [`readmit-text`](upstream-controls.md)). Any other change refuses that tool alone. Each sends an `alert=true` event.
 - **One session** - calls and the drift check share one, as Node upstreams reject a second, keeping its stream (#80) and never a caller's protocol version (#85).
 - **Survival** - time-to-first-byte bounds a call, never `Client.Timeout`. A lost session is replaced next call, and `--connect-timeout` retries the first connect.
 - **Credentials** - `--upstream-header 'Authorization=Bearer {env:TOKEN}'` presents a header from one `{provider:address}` span, keeping the value out of argv and any error. Minted: [oauth2.md](oauth2.md).

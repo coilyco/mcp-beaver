@@ -83,6 +83,8 @@ type proxyBackend struct {
 	onAdmit    func(*mcp.Tool)
 	stopLoop   context.CancelFunc
 	closed     bool
+	// readmitText is set before the first call and never after. See upstream_readmit.go.
+	readmitText bool
 	// policy is set under `serve all`, where the allowlist is the upstream's
 	// own listing minus the denies, and initial is every name that listing
 	// carried. A destructive tool missing from it is held until a guardfile

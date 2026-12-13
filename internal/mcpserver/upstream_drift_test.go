@@ -66,11 +66,17 @@ type driftClient struct {
 
 func newDriftProxy(t *testing.T, upstream *mcp.Server, tools ...string) *driftClient {
 	t.Helper()
+	return newDriftProxyWith(t, upstream, ProxyOptions{}, tools...)
+}
+
+func newDriftProxyWith(t *testing.T, upstream *mcp.Server, opts ProxyOptions, tools ...string) *driftClient {
+	t.Helper()
 	upstreamTS := newUpstreamServer(t, upstream)
 	t.Cleanup(upstreamTS.Close)
-	s, err := NewProxy(context.Background(), "proxy", "", upstreamTS.URL+"/mcp", tools, upstreamTS.Client())
+	opts.HTTPClient = upstreamTS.Client()
+	s, err := NewProxyWithOptions(context.Background(), "proxy", "", upstreamTS.URL+"/mcp", tools, opts)
 	if err != nil {
-		t.Fatalf("NewProxy: %v", err)
+		t.Fatalf("NewProxyWithOptions: %v", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	ts := httptest.NewServer(s.Handler())
@@ -141,7 +147,7 @@ func TestDriftVerdictReadmitsOnlyAdditiveOptionalArguments(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			reason, added := driftVerdict(base, tc.current)
+			reason, added := driftVerdict(base, tc.current, false)
 			if tc.refused == "" && reason != "" || tc.refused != "" && !strings.Contains(reason, tc.refused) {
 				t.Fatalf("reason = %q, want it to contain %q", reason, tc.refused)
 			}
@@ -156,7 +162,7 @@ func TestDriftVerdictNeverReadmitsATool_WithoutAReadOnlyHint(t *testing.T) {
 	tool := &mcp.Tool{Name: "act", InputSchema: json.RawMessage(driftSchemaV1)}
 	grown := cloneTool(tool)
 	grown.InputSchema = json.RawMessage(`{"type":"object","properties":{"q":{"type":"string"},"x":{"type":"string"}},"required":["q"]}`)
-	if reason, _ := driftVerdict(tool, grown); !strings.Contains(reason, "readOnlyHint") {
+	if reason, _ := driftVerdict(tool, grown, false); !strings.Contains(reason, "readOnlyHint") {
 		t.Fatalf("a tool that is not read-only was readmitted: %q", reason)
 	}
 }
@@ -248,5 +254,77 @@ func TestUpstreamProxyReportsDriftWithoutACaller(t *testing.T) {
 	got := events()
 	if len(got) != 1 || got[0].admitted || got[0].tool != "find" {
 		t.Fatalf("events = %+v, want one refusal for find from the timer alone", got)
+	}
+}
+
+func TestDriftVerdictReadmitTextAllowsWordingOnly(t *testing.T) {
+	tool := func(description, schema string, readOnly bool) *mcp.Tool {
+		return &mcp.Tool{
+			Name:        "search",
+			Description: description,
+			InputSchema: json.RawMessage(schema),
+			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
+		}
+	}
+	const v1 = `{"type":"object","properties":{"description":{"type":"string","description":"old"},"spec":{"type":"object","properties":{"op":{"type":"string","enum":["a"],"description":"old"}}}}}`
+	base := tool("old", v1, true)
+	for name, tc := range map[string]struct {
+		current *mcp.Tool
+		allowed bool
+	}{
+		"reworded tool":            {tool("new", v1, true), true},
+		"reworded argument":        {tool("old", strings.ReplaceAll(v1, `"description":"old"`, `"description":"new"`), true), true},
+		"retyped nested argument":  {tool("new", strings.Replace(v1, `"op":{"type":"string"`, `"op":{"type":"number"`, 1), true), false},
+		"widened enum":             {tool("new", strings.Replace(v1, `["a"]`, `["a","b"]`, 1), true), false},
+		"removed keyword property": {tool("new", `{"type":"object","properties":{"spec":{"type":"object"}}}`, true), false},
+		"stopped being read-only":  {tool("new", v1, false), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			reason, _ := driftVerdict(base, tc.current, true)
+			if (reason == "") != tc.allowed {
+				t.Fatalf("allowed = %v, want %v (reason %q)", reason == "", tc.allowed, reason)
+			}
+		})
+	}
+	if reason, _ := driftVerdict(base, tool("new", v1, true), false); reason == "" {
+		t.Fatal("rewording was admitted without readmit-text")
+	}
+}
+
+func TestReadmitTextNodeNeedsAReason(t *testing.T) {
+	const head = "mcp-upstream \"example/docs\" {\n    url \"https://example.com/mcp\"\n    can \"search\"\n}\n"
+	spec, err := ParseUpstreamSpec("", []byte(head+"readmit-text reason=\"vendor rewords tools daily\"\n"))
+	if err != nil || !spec.Options().ReadmitText {
+		t.Fatalf("readmit-text with a reason: err %v", err)
+	}
+	if spec, err = ParseUpstreamSpec("", []byte(head)); err != nil || spec.Options().ReadmitText {
+		t.Fatalf("readmit-text must be off by default: err %v", err)
+	}
+	for _, bad := range []string{"readmit-text\n", "readmit-text reason=\"\"\n", "readmit-text \"yes\"\n", "readmit-text reason=\"a\"\nreadmit-text reason=\"b\"\n"} {
+		if _, err := ParseUpstreamSpec("", []byte(head+bad)); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+func TestUpstreamProxyWithReadmitTextServesARewordedTool(t *testing.T) {
+	events := captureDrift(t)
+	upstream := mcp.NewServer(&mcp.Implementation{Name: "up", Version: "0.1.0"}, nil)
+	tool, handler := readOnlyTool("alpha", driftSchemaV1, "alpha-v1")
+	mcp.AddTool(upstream, tool, handler)
+	client := newDriftProxyWith(t, upstream, ProxyOptions{ReadmitText: true}, "alpha")
+
+	reworded, rewordedHandler := readOnlyTool("alpha", driftSchemaV1, "alpha-v2")
+	reworded.Description = "alpha, reworded by the vendor"
+	replaceTool(upstream, reworded, rewordedHandler)
+
+	if text, isErr := client.call("alpha", `{"q":"x"}`); isErr || text != "alpha-v2" {
+		t.Fatalf("call after a rewording: %q isError=%v", text, isErr)
+	}
+	if listed := client.listed(); !strings.Contains(listed, "reworded by the vendor") {
+		t.Fatalf("tools/list kept the old wording: %s", listed)
+	}
+	if got := events(); len(got) != 1 || !got[0].admitted {
+		t.Fatalf("events = %+v, want exactly one admitted", got)
 	}
 }
