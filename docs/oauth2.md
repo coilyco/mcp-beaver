@@ -9,7 +9,7 @@ oauth2-client "vendor" { token-url "https://auth.vendor.example/oauth/token"; cl
 wrap ward mcp things { base-url "https://api.vendor.example/v1"; auth bearer { value oauth2 "vendor" }; can get thing { path "/things/{id}" } }
 ```
 
-The client secret is a `<provider> "<address>"` pair like `auth`'s `value`, so it arrives from a Secret and rotating it needs no restart. `auth-style` is `basic` (the default, since RFC 6749 requires support) or `post`.
+The client secret is a `<provider> "<address>"` pair like `auth`'s `value`, so it arrives from a Secret and rotating it needs no restart. `client-id` takes a literal or that pair. `auth-style` is `basic` (the default, since RFC 6749 requires support) or `post`.
 
 ## Upstream mode
 
@@ -21,7 +21,7 @@ mcp-beaver serve-upstream --upstream https://vendor.example/api/mcp/http --tool 
   --upstream-header 'Authorization=Bearer {oauth2:vendor}'
 ```
 
-The secret is a `{provider:address}` span, as `--upstream-header` requires, since a literal would sit in argv. There is no `{literal:...}` escape, because a constant client secret in argv is never what anyone means.
+The secret is a `{provider:address}` span, as `--upstream-header` requires, since a literal would sit in argv. There is no `{literal:...}` escape.
 
 ## Fails closed
 
