@@ -387,6 +387,9 @@ type ProxyOptions struct {
 	// Policy is `serve all` with its denies, and the accepts. Zero is the
 	// closed allowlist every proxy served before COI-3937.
 	Policy DenyPolicy
+	// ReadmitText lets a read-only tool change its wording under a running
+	// proxy. See docs/upstream-controls.md.
+	ReadmitText bool
 }
 
 // NewProxyWithOptions is the full upstream-proxy constructor. NewProxy and
@@ -443,6 +446,7 @@ func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string
 		}
 		telemetry.addTools(surface.all...)
 	}
+	proxy.readmitText = opts.ReadmitText
 	pinned := pinsByTool(pins)
 
 	// What clients see differs from what the proxy accepted: pinned arguments

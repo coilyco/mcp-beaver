@@ -97,6 +97,8 @@ type upstreamFlagInputs struct {
 	serveAll bool
 	denies   []string
 	accepts  []string
+
+	readmitText bool
 }
 
 // policy reads the deny-list flags into the shape a guardfile states.
@@ -124,6 +126,7 @@ func registerDenyFlags(fs *flag.FlagSet, in *upstreamFlagInputs) {
 	fs.BoolVar(&in.serveAll, "serve-all", false, "serve every upstream tool minus --deny, in place of --tool")
 	fs.Var((*stringSliceFlag)(&in.denies), "deny", "refuse one tool under --serve-all, as `<tool>=<class>:<reason>` with class send-as-owner, money, or irreversible-delete (repeatable)")
 	fs.Var((*stringSliceFlag)(&in.accepts), "accept", "record a reviewed tool, as `<tool>=<reason>`, which silences --deny-check and admits it if the upstream adds it later (repeatable)")
+	fs.BoolVar(&in.readmitText, "readmit-text", false, "keep serving a read-only tool whose wording the upstream changed, instead of refusing it until restart")
 }
 
 // resolveProxyInputs reads the guardfile when one positional names it and the
@@ -152,7 +155,7 @@ func resolveProxyInputs(command, specPath string, flags upstreamFlagInputs) (pro
 			// takes the same default the node resolves to when absent. An
 			// info tool that is present on some proxies and not others is
 			// worse than either extreme, since absence then reads as nothing.
-			options: mcpserver.ProxyOptions{Headers: headers, Providers: providers, ServerInfo: mcpserver.DefaultServerInfo(), Policy: policy},
+			options: mcpserver.ProxyOptions{Headers: headers, Providers: providers, ServerInfo: mcpserver.DefaultServerInfo(), Policy: policy, ReadmitText: flags.readmitText},
 		}, nil
 	}
 	var stated []string
@@ -176,6 +179,9 @@ func resolveProxyInputs(command, specPath string, flags upstreamFlagInputs) (pro
 	}
 	if len(flags.accepts) > 0 {
 		stated = append(stated, "--accept")
+	}
+	if flags.readmitText {
+		stated = append(stated, "--readmit-text")
 	}
 	if len(stated) > 0 {
 		return proxyInputs{}, fmt.Errorf("%s takes a guardfile or %s, not both: the file already states them", command, strings.Join(stated, ", "))

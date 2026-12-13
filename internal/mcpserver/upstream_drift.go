@@ -90,7 +90,7 @@ func (p *proxyBackend) reconcileLocked(tools []*mcp.Tool, name string) (driftOut
 		delete(p.reported, name)
 		return out, nil
 	}
-	reason, added := driftVerdict(p.acceptedLocked(name), tool)
+	reason, added := driftVerdict(p.acceptedLocked(name), tool, p.readmitText)
 	if reason != "" {
 		return p.refuseLocked(name, fp, reason), &schemaDriftError{tool: name, reason: reason}
 	}
@@ -98,7 +98,11 @@ func (p *proxyBackend) reconcileLocked(tools []*mcp.Tool, name string) (driftOut
 	p.adoptLocked(name, clone, fp)
 	delete(p.refused, name)
 	out.admitted = cloneTool(clone)
-	out.event = p.newEventLocked(name, fp, true, "added optional arguments: "+added)
+	detail := "reworded"
+	if added != "" {
+		detail = "added optional arguments: " + added
+	}
+	out.event = p.newEventLocked(name, fp, true, detail)
 	return out, nil
 }
 
@@ -214,21 +218,26 @@ func (p *proxyBackend) checkAll(ctx context.Context) error {
 // driftVerdict applies the re-admit rule. It returns an empty reason when the
 // change is allowed, with the names of the arguments it added, and otherwise why
 // the tool is refused. The rule: the tool is read-only before and after, and the
-// only change is new properties that the required list does not name.
-func driftVerdict(accepted, current *mcp.Tool) (string, string) {
+// only change is new properties that the required list does not name. readmitText
+// also allows any change of wording, to the tool or inside its input schema, and
+// to its annotations and output schema.
+func driftVerdict(accepted, current *mcp.Tool, readmitText bool) (string, string) {
 	if accepted == nil || current == nil {
 		return "the accepted contract is missing", ""
 	}
 	if !readOnly(accepted) || !readOnly(current) {
 		return "the tool is not marked readOnlyHint, so a changed contract needs review", ""
 	}
-	if !equalJSON(withoutInput(accepted), withoutInput(current)) {
+	if !readmitText && !equalJSON(withoutInput(accepted), withoutInput(current)) {
 		return "its description, title, annotations or output schema changed", ""
 	}
 	before, errBefore := schemaObject(accepted.InputSchema)
 	after, errAfter := schemaObject(current.InputSchema)
 	if errBefore != nil || errAfter != nil {
 		return "its input schema is not a JSON object", ""
+	}
+	if readmitText {
+		before, after = withoutSchemaText(before), withoutSchemaText(after)
 	}
 	for key, value := range before {
 		if key == "properties" {
