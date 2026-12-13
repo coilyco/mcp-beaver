@@ -1,0 +1,46 @@
+// The guardfile for redis-mcp run as a loopback sidecar (COI-1050). The server
+// has only the verbs below. The stubs state why the others are absent.
+instructions { text "Read and write one scratch Redis with the CLI's data verbs. Keys are listed with scan, a page at a time." }
+
+mcp-upstream "coilyco/redis" {
+    url "http://127.0.0.1:8000/mcp"
+
+    can "get"
+    can "set"
+    can "del"
+    can "exists"
+    can "expire"
+    can "ttl"
+    can "persist"
+    can "incr"
+    can "incrby"
+    can "decr"
+    can "decrby"
+    can "scan"
+    can "hget"
+    can "hset"
+    can "hdel"
+    can "hgetall"
+    can "lpush"
+    can "rpush"
+    can "lpop"
+    can "rpop"
+    can "lrange"
+    can "llen"
+    can "sadd"
+    can "srem"
+    can "smembers"
+    can "sismember"
+}
+
+withhold "flushall" { reason "One call empties the store." }
+withhold "flushdb" { reason "One call empties the database." }
+withhold "config" { reason "CONFIG SET can change the eviction policy the store depends on, and CONFIG GET invites the setter back." }
+withhold "shutdown" { reason "Process control, not data access." }
+withhold "debug" { reason "Process control, not data access." }
+withhold "slaveof" { reason "Topology control, not data access." }
+withhold "replicaof" { reason "Topology control, not data access." }
+withhold "keys" {
+    reason "An unbounded listing blocks the server on a large keyspace."
+    alternative "scan"
+}

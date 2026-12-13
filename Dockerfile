@@ -16,9 +16,12 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -o /out/mcp-beaver ./cmd/mcp-beaver
+RUN CGO_ENABLED=0 go build -trimpath -o /out/redis-mcp ./cmd/redis-mcp
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/mcp-beaver /usr/local/bin/mcp-beaver
+# The Redis sidecar, run by overriding the entrypoint (docs/chart.md).
+COPY --from=build /out/redis-mcp /usr/local/bin/redis-mcp
 # Baked-in worked example; a real deployment mounts its own /spec/<name>.mcp.kdl.
 COPY examples /spec/examples
 EXPOSE 8080
