@@ -19,3 +19,7 @@ A `tools/call` for an ungranted name returns a tool result with `isError: true` 
 - **Clients** - Codex keeps an `isError` result's content and reduces a JSON-RPC error to its message. The TypeScript client throws on a JSON-RPC error and returns an `isError` result. Claude Code is closed source.
 - **Denied** - under `serve all` a `deny`ed tool gets this shape naming its class and reason. A destructive tool the upstream added after startup is unlisted and refused, saying why, with one `upstream tool withheld` WARN ([upstream.md](upstream.md)).
 - **Logged** - the call never reaches a handler, so middleware writes the WARN `tool call refused` line, and telemetry counts it as `error.type=tool_error` where it was `method_not_found`.
+
+## A long upstream error body
+
+A non-JSON body is cut at 300 bytes and says how much went. The log keeps it all.
