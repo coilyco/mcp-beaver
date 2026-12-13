@@ -177,6 +177,7 @@ func TestOAuth2ClientFailsClosed(t *testing.T) {
 		{"http token-url", `oauth2-client "a" { token-url "http://auth.example.com/t"; client-id "x"; client-secret env "S" }`, "must be https"},
 		{"no client-id", `oauth2-client "a" { token-url "https://a/t"; client-secret env "S" }`, "needs a `client-id`"},
 		{"no secret", `oauth2-client "a" { token-url "https://a/t"; client-id "x" }`, "needs a `client-secret"},
+		{"minted client-id", `oauth2-client "a" { token-url "https://a/t"; client-id oauth2 "a"; client-secret env "S" }`, "a minted value cannot seed a mint"},
 		{"minted secret", `oauth2-client "a" { token-url "https://a/t"; client-id "x"; client-secret oauth2 "a" }`, "a minted value cannot seed a mint"},
 		{"unknown child", `oauth2-client "a" { token-url "https://a/t"; client-id "x"; client-secret env "S"; audience "y" }`, "unknown `oauth2-client` child"},
 		{"bad auth-style", `oauth2-client "a" { token-url "https://a/t"; client-id "x"; client-secret env "S"; auth-style "digest" }`, "is not basic or post"},
@@ -197,6 +198,18 @@ oauth2-client "a" { token-url "https://b/t"; client-id "y"; client-secret env "S
 				t.Errorf("err = %v, want it to name %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestClientIDTakesAValueSource(t *testing.T) {
+	node := `oauth2-client "a" { token-url "https://a/t"; client-id env "THE_ID"; client-secret env "S" }`
+	clients, err := parseOAuth2Clients(singleSource([]byte(node+"\n\n"+roundTripSpec("http://127.0.0.1:1")), "."))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	got := clients[0]
+	if got.ClientID != "" || got.ClientIDSource.Provider != "env" || got.ClientIDSource.Address != "THE_ID" {
+		t.Errorf("client id = %q source = %+v, want only the env source", got.ClientID, got.ClientIDSource)
 	}
 }
 

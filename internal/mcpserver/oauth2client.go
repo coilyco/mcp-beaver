@@ -21,7 +21,7 @@ const oauth2Provider = "oauth2"
 //
 //	oauth2-client "moxn" {
 //	    token-url "https://example.moxn.dev/api/oauth/token"
-//	    client-id "mcp-beaver"
+//	    client-id "mcp-beaver"   // or: client-id env "MOXN_CLIENT_ID"
 //	    client-secret env "MOXN_CLIENT_SECRET"
 //	    scope "profile" "email"
 //	}
@@ -76,7 +76,7 @@ func parseOAuth2Client(n *kdl.Node) (tokenmint.Client, error) {
 				return tokenmint.Client{}, err
 			}
 		case "client-id":
-			if client.ClientID, err = oneStringArg(child, "client-id"); err != nil {
+			if err := parseClientID(child, &client); err != nil {
 				return tokenmint.Client{}, err
 			}
 		case "client-secret":
@@ -130,6 +130,17 @@ func parseOAuth2Client(n *kdl.Node) (tokenmint.Client, error) {
 	return client, validateOAuth2Client(client)
 }
 
+// parseClientID takes a literal (`client-id "x"`) or a value source
+// (`client-id env "X"`), for a guardfile that may not carry the id.
+func parseClientID(n *kdl.Node, client *tokenmint.Client) (err error) {
+	if len(n.Arguments()) == 2 {
+		client.ClientIDSource, err = parseValueSource(n, client.Name)
+		return err
+	}
+	client.ClientID, err = oneStringArg(n, "client-id")
+	return err
+}
+
 // validateOAuth2Client refuses an incomplete client here rather than at first
 // call. tokenmint.New refuses a missing name, url, or id too, and this adds the
 // secret, whose absence would otherwise mint an anonymous request the token
@@ -140,7 +151,7 @@ func validateOAuth2Client(client tokenmint.Client) error {
 		return fmt.Errorf("mcp-beaver: `oauth2-client` %q needs a `token-url`", client.Name)
 	case !secureTokenURL(client.TokenURL):
 		return fmt.Errorf("mcp-beaver: `oauth2-client` %q token-url %q must be https, or http to a loopback address, since the client secret crosses it", client.Name, client.TokenURL)
-	case client.ClientID == "":
+	case client.ClientID == "" && client.ClientIDSource.Provider == "":
 		return fmt.Errorf("mcp-beaver: `oauth2-client` %q needs a `client-id`", client.Name)
 	case client.ClientSecret.Provider == "":
 		return fmt.Errorf("mcp-beaver: `oauth2-client` %q needs a `client-secret <provider> \"<address>\"`", client.Name)
