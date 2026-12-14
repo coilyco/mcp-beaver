@@ -53,7 +53,7 @@ func newSSMServer(name, specPath string, policy ssmPolicy, client ssmGetter) (*S
 		{
 			Name:         "get_parameter",
 			Title:        "Get parameter",
-			Description:  "Use this when the user wants to get the one SSM parameter allowed by this ward policy.",
+			Description:  "Use this when the user wants to get the one SSM parameter allowed by this guardfile.",
 			InputSchema:  json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false}`),
 			OutputSchema: ssmOutputSchema,
 			Annotations:  readOnlyOpenWorldAnnotations(),
@@ -61,7 +61,7 @@ func newSSMServer(name, specPath string, policy ssmPolicy, client ssmGetter) (*S
 		{
 			Name:         "get_forgejo_read_token",
 			Title:        "Get Forgejo read token",
-			Description:  "Use this when the user wants to get the ward policy's fixed Forgejo read token parameter.",
+			Description:  "Use this when the user wants to get the guardfile's fixed Forgejo read token parameter.",
 			InputSchema:  json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
 			OutputSchema: ssmOutputSchema,
 			Annotations:  readOnlyOpenWorldAnnotations(),
@@ -111,7 +111,7 @@ func ssmToolHandler(client ssmGetter, policy ssmPolicy, callerNamesParameter boo
 				return toolError(fmt.Errorf("invalid tool arguments: %w", err)), nil
 			}
 			if args.Name != policy.Parameter {
-				return toolError(fmt.Errorf("mcp-beaver: parameter %q is outside the ward policy", args.Name)), nil
+				return toolError(fmt.Errorf("mcp-beaver: parameter %q is outside the guardfile policy", args.Name)), nil
 			}
 			name = args.Name
 		}

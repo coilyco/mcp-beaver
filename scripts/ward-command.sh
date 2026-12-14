@@ -44,7 +44,7 @@ case "$action" in
     go mod tidy
     ;;
   *)
-    echo "unknown Ward action: $action" >&2
+    echo "unknown action: $action" >&2
     exit 2
     ;;
 esac

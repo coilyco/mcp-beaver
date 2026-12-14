@@ -142,12 +142,10 @@ remote manifest.
 
 **A dam is not a wall. It decides what gets through.**
 
-mcp-beaver shares no code with
-[ward](https://forgejo.coilysiren.me/coilyco-flight-deck/ward), whose name this
-project used to carry as `ward-mcp`. One `ward` spelling survives on purpose:
-`wrap ward mcp <name>` opens every guardfile, because that line is umbra's
-inline grammar rather than anything this runtime owns, and it moves when umbra
-moves.
+This project used to be `ward-mcp`, after ward, which is retired and shares no
+code with it. One `ward` spelling survives on purpose: `wrap ward mcp <name>`
+opens every guardfile, because that line is umbra's inline grammar rather than
+anything this runtime owns, and it moves when umbra moves.
 
 ## License
 
@@ -158,4 +156,3 @@ MIT. See [LICENSE](LICENSE).
 - [AGENTS.md](AGENTS.md) - agent operating rules for this repository.
 - [docs/FEATURES.md](docs/FEATURES.md) - what ships today, and why it is shaped this way.
 - [justfile](justfile) - dev verbs.
-- [.ward/ward.yaml](.ward/ward.yaml) - catalog metadata only.

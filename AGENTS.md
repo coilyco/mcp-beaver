@@ -50,7 +50,8 @@ ingress, credentials, and rollout.
 
 ## Commands
 
-Route development through Ward using the verbs in [`.ward/ward.yaml`](.ward/ward.yaml).
+Route every dev command through the [`justfile`](justfile). Run verbs as
+`just <verb>`.
 
 ## Validation
 
@@ -114,4 +115,3 @@ switching tasks, or ending a session. The remote is the only durable artifact.
 
 * [README.md](README.md) - product boundary and quickstart.
 * [docs/FEATURES.md](docs/FEATURES.md) - shipped runtime and chart inventory.
-* [`.ward/ward.yaml`](.ward/ward.yaml) - allowlisted commands.
