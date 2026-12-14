@@ -51,6 +51,10 @@ type UpstreamSpec struct {
 	Policy DenyPolicy
 	// ReadmitText is set by the sibling `readmit-text` node.
 	ReadmitText bool
+	// ServeFiles is the sibling `serve-files` path prefix, empty when absent.
+	ServeFiles string
+	// ResponseLimit is the sibling `response-limit` in bytes, zero when absent.
+	ResponseLimit int64
 }
 
 // WithheldTools names the stub tools this guardfile states, sorted. `lint`
@@ -90,6 +94,8 @@ func (u *UpstreamSpec) Options() ProxyOptions {
 		RateLimit:         u.RateLimit,
 		Policy:            u.Policy,
 		ReadmitText:       u.ReadmitText,
+		ServeFiles:        u.ServeFiles,
+		ResponseLimit:     u.ResponseLimit,
 	}
 }
 
@@ -184,6 +190,14 @@ func ParseUpstreamSpec(specPath string, src []byte) (*UpstreamSpec, error) {
 		return nil, err
 	}
 	spec.ReadmitText, err = parseReadmitText(sources)
+	if err != nil {
+		return nil, err
+	}
+	spec.ServeFiles, err = parseServeFiles(sources)
+	if err != nil {
+		return nil, err
+	}
+	spec.ResponseLimit, err = parseResponseLimit(sources)
 	if err != nil {
 		return nil, err
 	}
@@ -282,6 +296,8 @@ var upstreamSiblings = map[string]bool{
 	"deny":               true,
 	"accept":             true,
 	readmitTextNode:      true,
+	serveFilesNode:       true,
+	responseLimitNode:    true,
 }
 
 func rejectUnprojectedSiblings(sources []guardSource) error {
