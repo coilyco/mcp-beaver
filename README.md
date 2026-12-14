@@ -45,7 +45,7 @@ verification: [docs/release.md](docs/release.md).
 ## Quickstart
 
 ```sh
-curl -fsSLO https://forgejo.coilysiren.me/coilyco-flight-deck/mcp-beaver/raw/branch/main/examples/forgejo-issues.mcp.kdl
+curl -fsSLO https://raw.githubusercontent.com/coilyco/mcp-beaver/main/examples/forgejo-issues.mcp.kdl
 FORGEJO_TOKEN=... mcp-beaver serve forgejo-issues.mcp.kdl --http :8080
 
 curl -s -H 'Content-Type: application/json' \
