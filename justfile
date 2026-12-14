@@ -59,6 +59,10 @@ release-build *ARGS:
 release-package *ARGS:
     @sh scripts/render-packaging.sh "$@"
 
+# Build the GoReleaser artifacts into dist/ without tagging or publishing.
+release-snapshot:
+    goreleaser release --snapshot --clean
+
 # Decide whether one validated revision should publish a release.
 release-impact *ARGS:
     @sh scripts/release-impact.sh "$@"
