@@ -1,0 +1,41 @@
+# Proving run beside release.yml: prerelease tags only, so the two never publish one tag.
+# docs/release.md.
+
+name: goreleaser
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  goreleaser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.6
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
+      - name: Alert Sentry on release failure
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          ALERT_KIND: Release
+          SENTRY_DSN: ${{ secrets.SENTRY_CI_DSN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        uses: coilyco/.github/actions/alert-sentry@f21386d063a6b7acf8fff11b4b06ad22255e1bda

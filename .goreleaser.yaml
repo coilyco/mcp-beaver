@@ -1,0 +1,23 @@
+# docs/release.md. Asset names are a contract: people fetch them by URL.
+version: 2
+project_name: mcp-beaver
+
+builds:
+  - main: ./cmd/mcp-beaver
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X github.com/coilyco/mcp-beaver/internal/mcpserver.Version={{ .Tag }}
+
+archives:
+  - formats: [binary]
+    name_template: "{{ .ProjectName }}-{{ .Os }}-{{ .Arch }}"
+
+checksum:
+  name_template: SHA256SUMS
+
+release:
+  prerelease: auto
+  name_template: "mcp-beaver {{ .Tag }}"

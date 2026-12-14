@@ -17,6 +17,10 @@ macOS (Apple Silicon, Intel) and Linux (x86-64, arm64), all static (`CGO_ENABLED
 
 `release.yml` runs on every push to `main` and validates with `just test`. Whether it publishes is `just release-impact`'s answer. A revision touching `cmd/`, `internal/`, `go.mod`, `go.sum`, or either release script publishes, and anything else validates and stops, so a docs or chart commit never mints an identical version. It compares from the previous release tag, not the pushed range, so a shipped change after an unpublished revision still publishes. Publishing bumps the tag, cross-compiles and checksums four binaries, creates a GitHub release with the artifacts, and pushes the Homebrew formula to the tap. The tag and release steps are agentic-os's shared composite actions, consumed by ref.
 
+## GoReleaser (proving)
+
+[`goreleaser.yml`](../.github/workflows/goreleaser.yml) runs this train's intended replacement (COI-4983) on `vX.Y.Z-rc.N` tags only, as a prerelease. Use the latest release's `X.Y.Z`, on a commit with no unreleased shipped change.
+
 ## Versions
 
 Every automatic release is a **minor** bump, and nothing in commit history can escalate it. A **major** is hand-driven by dispatching with `bump: major`:
