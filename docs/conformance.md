@@ -22,6 +22,6 @@ Nothing was bound before: no server timeouts, a nil proxy client, and no cancell
 - **Per-call deadline** - `--request-timeout` (60s, 0 disables) bounds one tool call end to end at the handler, for MCP, `/api`, and every protocol version. It rides the request context, so it aborts the outbound call.
 - **Transport deadline** - the per-call bound plus 5s, so the tool expires first and the runtime can still report. Expiring together gave an empty body that reads as a crashed pod.
 - **Cancellation** - a departed caller cancels the work (2026-07-28 clients and later).
-- **Upstream client** - proxy mode bounds its own client at 45s when the caller set none. Spec mode keeps opcore's 30s default.
+- **Upstream client** - proxy mode bounds its own at 45s when the caller set none. Spec mode sets no client timeout.
 - **Connection guards** - 10s header timeout and 120s idle. No write timeout, which is absolute and would cut a slow upstream mid-response.
 - **Attribution** - the method and tool are on the transport span before dispatch, so a hung request names itself.
