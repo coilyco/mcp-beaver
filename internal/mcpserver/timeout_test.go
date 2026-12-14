@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/coilyco/umbra/http/opcore"
 )
 
 // hangingUpstream never answers. This is the shape #49 recorded: a healthy pod
@@ -240,5 +242,17 @@ func TestTransportSpanCarriesMCPMethod(t *testing.T) {
 	resp := postToServer(t, ts.Client(), ts.URL+"/mcp", "", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	if len(toolList(t, decodeRPCResponse(t, resp))) == 0 {
 		t.Error("tools/list returned nothing")
+	}
+}
+
+// opcore's own 30s client timeout sat under `--request-timeout`, so a longer
+// bound was never reached (COI-1947).
+func TestLocalGrantClientLeavesTheBoundToTheRequest(t *testing.T) {
+	client := newRuntime(opcore.RuntimeConfig{}).Client
+	if client.Timeout != 0 {
+		t.Fatalf("client timeout = %s, want none so --request-timeout governs", client.Timeout)
+	}
+	if client.CheckRedirect == nil {
+		t.Fatal("the engine's redirect guard was dropped with its timeout")
 	}
 }

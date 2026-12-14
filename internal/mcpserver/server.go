@@ -71,6 +71,20 @@ func (s *Server) SetRequestTimeout(d time.Duration) {
 	s.requestTimeout = d
 }
 
+// newRuntime builds the engine runtime with the request deadline as the only
+// clock on a live call. opcore's default client carries its own 30s
+// Client.Timeout, which cut every call short of `--request-timeout` (COI-1947).
+// The default is copied rather than rebuilt so its redirect guard survives.
+func newRuntime(cfg opcore.RuntimeConfig) *opcore.Runtime {
+	rt := opcore.NewRuntime(cfg)
+	if cfg.Client == nil {
+		client := *rt.Client
+		client.Timeout = 0
+		rt.Client = &client
+	}
+	return rt
+}
+
 // New parses a `.mcp.kdl` source and builds the SDK-backed server: one MCP tool
 // and matching HTTP endpoint per grant, with opcore still owning the guardfile
 // parse, guard, and upstream request execution.
@@ -105,7 +119,7 @@ func New(name, specPath string, src []byte) (*Server, error) {
 		return nil, err
 	}
 	cfg.Providers = providers.providers
-	rt := opcore.NewRuntime(cfg)
+	rt := newRuntime(cfg)
 	forwardHeaders, err := parseForwardHeaders(sources)
 	if err != nil {
 		return nil, err
