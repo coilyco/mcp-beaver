@@ -54,7 +54,10 @@ type Server struct {
 	sdk            *mcp.Server
 	telemetry      *instrumentation
 	requestTimeout time.Duration
-	closeFn        func() error
+	// files and filesPrefix serve `serve-files`, nil and empty without it.
+	files       http.Handler
+	filesPrefix string
+	closeFn     func() error
 	// refusal names why the proxy refuses an unlisted tool, when it knows.
 	refusal func(tool string) (string, bool)
 	// mu guards tools and handlers, which a full-set proxy extends at runtime.
@@ -390,6 +393,10 @@ type ProxyOptions struct {
 	// ReadmitText lets a read-only tool change its wording under a running
 	// proxy. See docs/upstream-controls.md.
 	ReadmitText bool
+	// ServeFiles passes GET and HEAD under this path to the upstream, and
+	// ResponseLimit caps a tool call's reply. See docs/upstream-controls.md.
+	ServeFiles    string
+	ResponseLimit int64
 }
 
 // NewProxyWithOptions is the full upstream-proxy constructor. NewProxy and
@@ -411,6 +418,12 @@ func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string
 	if err != nil {
 		return nil, err
 	}
+	var files http.Handler
+	if opts.ServeFiles != "" {
+		if files, err = newFilesProxy(upstreamURL, opts.ServeFiles); err != nil {
+			return nil, err
+		}
+	}
 	var (
 		surface   proxySurface
 		telemetry *instrumentation
@@ -427,7 +440,7 @@ func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string
 		if telemetry, err = newInstrumentation("upstream", surface.all); err != nil {
 			return nil, fmt.Errorf("initialize telemetry: %w", err)
 		}
-		if proxy, err = newProxyBackend(ctx, upstreamURL, allowTools, nil, opts.Headers, opts.Providers, httpClient, telemetry); err != nil {
+		if proxy, err = newProxyBackend(ctx, upstreamURL, allowTools, nil, opts.Headers, opts.Providers, httpClient, telemetry, opts.ResponseLimit); err != nil {
 			return nil, err
 		}
 	} else {
@@ -436,7 +449,7 @@ func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string
 		if telemetry, err = newInstrumentation("upstream", nil); err != nil {
 			return nil, fmt.Errorf("initialize telemetry: %w", err)
 		}
-		if proxy, err = newProxyBackend(ctx, upstreamURL, nil, &opts.Policy, opts.Headers, opts.Providers, httpClient, telemetry); err != nil {
+		if proxy, err = newProxyBackend(ctx, upstreamURL, nil, &opts.Policy, opts.Headers, opts.Providers, httpClient, telemetry, opts.ResponseLimit); err != nil {
 			return nil, err
 		}
 		allowTools = proxy.allowlistCopy()
@@ -477,6 +490,8 @@ func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string
 		requestTimeout: DefaultRequestTimeout,
 		closeFn:        proxy.Close,
 		refusal:        proxy.refusal,
+		files:          files,
+		filesPrefix:    opts.ServeFiles,
 	}
 	wrap := func(tool string) mcp.ToolHandler {
 		handler := proxy.toolHandler(tool)
@@ -719,8 +734,14 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc(adminDescribePath, s.serveAdminDescribe)
 	mux.HandleFunc(adminReloadPath, s.serveAdminReload)
+	if s.files != nil {
+		mux.Handle(s.filesPrefix, s.files)
+	}
 	return otelhttp.NewHandler(withRequestDeadline(s.transportDeadline(), mux), "mcp-beaver HTTP",
-		otelhttp.WithFilter(func(r *http.Request) bool { return r.URL.Path != "/healthz" }),
+		// A file link is its own capability, so it is kept out of traces.
+		otelhttp.WithFilter(func(r *http.Request) bool {
+			return r.URL.Path != "/healthz" && (s.files == nil || !strings.HasPrefix(r.URL.Path, s.filesPrefix))
+		}),
 	)
 }
 

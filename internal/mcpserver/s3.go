@@ -452,7 +452,7 @@ func parseS3Policy(src []byte) (s3Policy, error) {
 			// Value.Int() panics on one, so the kind has to be checked rather
 			// than the text parsed. A quoted value is accepted too, since a
 			// guardfile author writing "1048576" means the same thing.
-			parsed, err := s3IntArgument(nodeArgs[0])
+			parsed, err := integerValue(nodeArgs[0])
 			if err != nil {
 				return s3Policy{}, err
 			}
@@ -511,9 +511,9 @@ func rejectServableMarkup(ct string) error {
 	return nil
 }
 
-// s3IntArgument reads a positive integer from a KDL argument of either the Int
+// integerValue reads a positive integer from a KDL argument of either the Int
 // or the String kind.
-func s3IntArgument(v kdl.Value) (int64, error) {
+func integerValue(v kdl.Value) (int64, error) {
 	var parsed int64
 	switch v.Kind() {
 	case kdl.Int:
