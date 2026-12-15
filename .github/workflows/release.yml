@@ -56,13 +56,13 @@ jobs:
         run: sh scripts/ci/release-impact.sh
 
       - id: app
-        name: Mint a coilyco-ops App token for the tag, release and tap
+        name: Mint a coilyco-ops App token for the tag and release
         if: ${{ steps.impact.outputs.publish == 'true' }}
         uses: coilyco/.github/actions/app-token@b975f9dbb2a7c7dd7315f4b53dd3212c9b1e2685
         with:
           app_id: ${{ secrets.COILYCO_OPS_APP_ID }}
           private_key_base64: ${{ secrets.COILYCO_OPS_APP_PRIVATE_KEY_BASE64 }}
-          repositories: mcp-beaver,homebrew-tap
+          repositories: mcp-beaver
 
       - id: tag
         if: ${{ steps.impact.outputs.publish == 'true' }}
@@ -78,7 +78,7 @@ jobs:
         if: ${{ steps.impact.outputs.publish == 'true' }}
         run: git fetch --tags --force
 
-      - name: Build binaries and package metadata
+      - name: Build binaries
         if: ${{ steps.impact.outputs.publish == 'true' }}
         run: sh scripts/ci/release-build.sh
 
@@ -97,13 +97,6 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           TAG: ${{ steps.tag.outputs.new_tag }}
         run: sh scripts/ci/release-attach-assets.sh
-
-      - name: Update the Homebrew tap
-        if: ${{ steps.impact.outputs.publish == 'true' }}
-        env:
-          TAP_TOKEN: ${{ steps.app.outputs.token }}
-          TAG: ${{ steps.tag.outputs.new_tag }}
-        run: sh scripts/ci/release-publish-tap.sh
 
       - name: Alert Sentry on main failure
         if: ${{ failure() && github.ref == 'refs/heads/main' }}

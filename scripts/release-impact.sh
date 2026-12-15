@@ -48,8 +48,7 @@ if git diff --quiet "$impact_base" "$head" -- \
   internal \
   go.mod \
   go.sum \
-  scripts/release-build.sh \
-  scripts/render-packaging.sh
+  scripts/release-build.sh
 then
   echo false
 else

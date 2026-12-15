@@ -55,10 +55,6 @@ lint-examples *ARGS:
 release-build *ARGS:
     @sh scripts/release-build.sh "$@"
 
-# Render the brew formula from the dist/ binaries. Needs an exact release tag.
-release-package *ARGS:
-    @sh scripts/render-packaging.sh "$@"
-
 # Build the GoReleaser artifacts into dist/ without tagging or publishing.
 release-snapshot:
     goreleaser release --snapshot --clean

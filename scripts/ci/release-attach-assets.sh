@@ -7,6 +7,5 @@ gh release upload "${TAG}" --clobber \
   dist/mcp-beaver-darwin-amd64 \
   dist/mcp-beaver-linux-amd64 \
   dist/mcp-beaver-linux-arm64 \
-  dist/SHA256SUMS \
-  dist/mcp-beaver.rb
+  dist/SHA256SUMS
 echo "attached the artifacts to ${TAG}"

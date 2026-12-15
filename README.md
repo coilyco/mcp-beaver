@@ -38,8 +38,7 @@ chmod +x mcp-beaver && ./mcp-beaver version
 ```
 
 macOS and Linux, on Intel or arm64: swap the asset name for your platform.
-Every binary is static and `SHA256SUMS` ships beside it. The Homebrew formula
-is built and attached but not in the tap yet (#125). Release train and
+Every binary is static and `SHA256SUMS` ships beside it. Release train and
 verification: [docs/release.md](docs/release.md).
 
 ## Quickstart
