@@ -51,10 +51,6 @@ serve-example *ARGS:
 lint-examples *ARGS:
     @bash scripts/ward-command.sh lint-examples "$@"
 
-# Cross-compile the release binaries into dist/, stamped with the current tag.
-release-build *ARGS:
-    @sh scripts/release-build.sh "$@"
-
 # Build the GoReleaser artifacts into dist/ without tagging or publishing.
 release-snapshot:
     goreleaser release --snapshot --clean
