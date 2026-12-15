@@ -1,5 +1,4 @@
 #!/bin/sh
-# Build the release binaries and their package metadata.
+# Build the release binaries.
 set -eu
 just release-build
-just release-package

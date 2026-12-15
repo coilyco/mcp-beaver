@@ -11,11 +11,11 @@ curl -fsSLO https://github.com/coilyco/mcp-beaver/releases/latest/download/mcp-b
 shasum -a 256 -c SHA256SUMS --ignore-missing && chmod +x mcp-beaver-linux-amd64 && ./mcp-beaver-linux-amd64 version
 ```
 
-macOS (Apple Silicon, Intel) and Linux (x86-64, arm64), all static (`CGO_ENABLED=0`). Every release builds and attaches `mcp-beaver.rb` and pushes it to `coilyco/homebrew-tap` with the coilyco-ops App token, so the repo needs the `COILYCO_OPS_APP_ID` and `COILYCO_OPS_APP_PRIVATE_KEY_BASE64` secrets, and the App installed on both repos.
+macOS (Apple Silicon, Intel) and Linux (x86-64, arm64), all static (`CGO_ENABLED=0`). The release is cut with the coilyco-ops App token, so the repo needs the `COILYCO_OPS_APP_ID` and `COILYCO_OPS_APP_PRIVATE_KEY_BASE64` secrets, and the App installed on it.
 
 ## What the train does
 
-`release.yml` runs on every push to `main` and validates with `just test`. Whether it publishes is `just release-impact`'s answer. A revision touching `cmd/`, `internal/`, `go.mod`, `go.sum`, or either release script publishes, and anything else validates and stops, so a docs or chart commit never mints an identical version. It compares from the previous release tag, not the pushed range, so a shipped change after an unpublished revision still publishes. Publishing bumps the tag, cross-compiles and checksums four binaries, creates a GitHub release with the artifacts, and pushes the Homebrew formula to the tap. The tag and release steps are agentic-os's shared composite actions, consumed by ref.
+`release.yml` runs on every push to `main` and validates with `just test`. Whether it publishes is `just release-impact`'s answer. A revision touching `cmd/`, `internal/`, `go.mod`, `go.sum`, or `scripts/release-build.sh` publishes, and anything else validates and stops, so a docs or chart commit never mints an identical version. It compares from the previous release tag, not the pushed range, so a shipped change after an unpublished revision still publishes. Publishing bumps the tag, cross-compiles and checksums four binaries, and creates a GitHub release with the artifacts. The tag and release steps are agentic-os's shared composite actions, consumed by ref.
 
 ## GoReleaser (proving)
 

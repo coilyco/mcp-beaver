@@ -20,7 +20,7 @@ mcp-beaver turns an umbra Guardfile (`.mcp.kdl`) into a guarded MCP server with 
 - [oauth2.md](oauth2.md) - `oauth2-client`, the credential this runtime mints.
 - [s3.md](s3.md) - `serve-s3` and `serve-ssm`.
 - [chart.md](chart.md) - `redis-mcp`, the image's second binary: Redis data verbs as a proxied sidecar, destructive commands absent.
-- [release.md](release.md) - the binary, `version`, and the Homebrew formula.
+- [release.md](release.md) - the binary and `version`.
 
 ## Guardfile surface
 - [guardfile-siblings.md](guardfile-siblings.md) - instructions, resources, prompts, server-info.
