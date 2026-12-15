@@ -1,4 +1,4 @@
-# Proving run beside release.yml: prerelease tags only, so the two never publish one tag.
+# Rehearses the release build as a prerelease. release.yml cuts the real releases.
 # docs/release.md.
 
 name: goreleaser

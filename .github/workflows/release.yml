@@ -78,25 +78,22 @@ jobs:
         if: ${{ steps.impact.outputs.publish == 'true' }}
         run: git fetch --tags --force
 
-      - name: Build binaries
-        if: ${{ steps.impact.outputs.publish == 'true' }}
-        run: sh scripts/ci/release-build.sh
-
-      - id: create
-        if: ${{ steps.impact.outputs.publish == 'true' }}
-        uses: coilyco/.github/actions/create-release@b975f9dbb2a7c7dd7315f4b53dd3212c9b1e2685
-        with:
-          token: ${{ steps.app.outputs.token }}
-          tag: ${{ steps.tag.outputs.new_tag }}
-          name: mcp-beaver ${{ steps.tag.outputs.new_tag }}
-          body: ${{ steps.tag.outputs.changelog }}
-
-      - name: Attach release artifacts
+      - name: Write the release notes
         if: ${{ steps.impact.outputs.publish == 'true' }}
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          TAG: ${{ steps.tag.outputs.new_tag }}
-        run: sh scripts/ci/release-attach-assets.sh
+          NOTES: ${{ steps.tag.outputs.changelog }}
+        run: printf '%s\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
+
+      - name: Build and publish the release
+        if: ${{ steps.impact.outputs.publish == 'true' }}
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.6
+          args: release --clean --release-notes=${{ runner.temp }}/notes.md
+        env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+          GORELEASER_CURRENT_TAG: ${{ steps.tag.outputs.new_tag }}
 
       - name: Alert Sentry on main failure
         if: ${{ failure() && github.ref == 'refs/heads/main' }}

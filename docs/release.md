@@ -15,11 +15,11 @@ macOS (Apple Silicon, Intel) and Linux (x86-64, arm64), all static (`CGO_ENABLED
 
 ## What the train does
 
-`release.yml` runs on every push to `main` and validates with `just test`. Whether it publishes is `just release-impact`'s answer. A revision touching `cmd/`, `internal/`, `go.mod`, `go.sum`, or `scripts/release-build.sh` publishes, and anything else validates and stops, so a docs or chart commit never mints an identical version. It compares from the previous release tag, not the pushed range, so a shipped change after an unpublished revision still publishes. Publishing bumps the tag, cross-compiles and checksums four binaries, and creates a GitHub release with the artifacts. The tag and release steps are agentic-os's shared composite actions, consumed by ref.
+`release.yml` runs on every push to `main` and validates with `just test`. Whether it publishes is `just release-impact`'s answer. A revision touching `cmd/`, `internal/`, `go.mod`, `go.sum`, or `.goreleaser.yaml` publishes, and anything else validates and stops, so a docs or chart commit never mints an identical version. It compares from the previous release tag, not the pushed range, so a shipped change after an unpublished revision still publishes. Publishing bumps the tag, then GoReleaser ([`.goreleaser.yaml`](../.goreleaser.yaml)) builds and checksums four binaries and creates the GitHub release. The tag and release steps are agentic-os's shared composite actions, consumed by ref.
 
-## GoReleaser (proving)
+## Rehearsal
 
-[`goreleaser.yml`](../.github/workflows/goreleaser.yml) runs this train's intended replacement (COI-4983) on `vX.Y.Z-rc.N` tags only, as a prerelease. Use the latest release's `X.Y.Z`, on a commit with no unreleased shipped change.
+Tagging `vX.Y.Z-rc.N` runs [`goreleaser.yml`](../.github/workflows/goreleaser.yml), a prerelease of the same build. Use the latest release's `X.Y.Z`, on a commit with no unreleased shipped change.
 
 ## Versions
 
@@ -29,6 +29,6 @@ Every automatic release is a **minor** bump, and nothing in commit history can e
 gh workflow run release.yml --repo coilyco/mcp-beaver --ref main -f bump=major
 ```
 
-A dispatch always publishes whatever the classifier says, so it is also the retry path after a run that failed post-tagging (pass an explicit `tag` to retry an existing one). While a `.release-major` file exists, a push validates and stops so a minor cannot take the next number, and a dispatch ignores the hold. Delete the file once the major is out.
+A dispatch always publishes whatever the classifier says, so it is also the retry path after a run that failed post-tagging (pass an explicit `tag` to retry an existing one, and dispatch with `--ref` set to it, because GoReleaser releases only the commit its tag points at). While a `.release-major` file exists, a push validates and stops so a minor cannot take the next number, and a dispatch ignores the hold. Delete the file once the major is out.
 
 **The version stamp.** `internal/mcpserver.Version` is `dev` except in release builds, which stamp the tag with `-X`. One target feeds `mcp-beaver version` and the `serverInfo` version in every handshake, so they cannot disagree.

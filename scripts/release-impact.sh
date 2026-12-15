@@ -48,7 +48,7 @@ if git diff --quiet "$impact_base" "$head" -- \
   internal \
   go.mod \
   go.sum \
-  scripts/release-build.sh
+  .goreleaser.yaml
 then
   echo false
 else

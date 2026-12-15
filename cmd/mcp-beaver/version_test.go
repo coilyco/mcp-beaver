@@ -37,12 +37,12 @@ func TestVersionCommandPrintsTheStampedVersion(t *testing.T) {
 func TestReleaseBuildStampsTheRealVersionSymbol(t *testing.T) {
 	pkg := reflect.TypeOf(mcpserver.Pulled{}).PkgPath()
 	want := pkg + ".Version="
-	script, err := os.ReadFile(filepath.Join("..", "..", "scripts", "release-build.sh"))
+	config, err := os.ReadFile(filepath.Join("..", "..", ".goreleaser.yaml"))
 	if err != nil {
-		t.Fatalf("read release-build.sh: %v", err)
+		t.Fatalf("read .goreleaser.yaml: %v", err)
 	}
-	if !strings.Contains(string(script), want) {
-		t.Fatalf("release-build.sh does not stamp %q; a rename left the release unstamped", want)
+	if !strings.Contains(string(config), want) {
+		t.Fatalf(".goreleaser.yaml does not stamp %q; a rename left the release unstamped", want)
 	}
 }
 
