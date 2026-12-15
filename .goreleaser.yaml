@@ -20,4 +20,5 @@ checksum:
 
 release:
   prerelease: auto
+  replace_existing_artifacts: true
   name_template: "mcp-beaver {{ .Tag }}"
