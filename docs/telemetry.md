@@ -19,7 +19,7 @@ Standard `OTEL_*` variables configure it. With no exporter selector or OTLP endp
 - **Refusals** - a policy refusal (ungranted or withheld tool, undeclared argument, out-of-policy SSM or S3 path, declined confirmation) adds an `mcp refused` child span with `umbra.refused=true`, `guard.layer=beaver` and `guard.rule`. Its status is OK. A tool failure never gets one.
 - **Upstream client** - `serve-upstream` emits CLIENT spans and `mcp.client.operation.duration`, injecting W3C context into upstream `params._meta`.
 - **Direct HTTP** - `POST /api/{tool-name}` gets HTTP server telemetry and one `execute_tool` child span. `/healthz` is excluded.
-- **Resource** - the server name is the default `service.name`, and shutdown flushes in five seconds.
+- **Resource** - the server name is the default `service.name`, `host.name` is the lowercase hostname, and shutdown flushes in 5 s.
 
 **Never captured**: arguments, results, bodies, authorization headers, tokens, guardfile contents, spec paths, upstream URLs. Attributes stay bounded to methods, tools, transport, mode, and error classes. A refusal-reason log keeps the upstream host and path and drops the query.
 

@@ -212,5 +212,25 @@ func configuredResource(ctx context.Context, defaultServiceName string) (*resour
 			}
 		}
 	}
-	return res, nil
+	return withHostName(res)
+}
+
+// withHostName adds host.name in lowercase, from OTEL_RESOURCE_ATTRIBUTES when it sets one
+// and the machine's hostname otherwise, so a board counts one host as one row (COI-5471).
+func withHostName(res *resource.Resource) (*resource.Resource, error) {
+	host := ""
+	if value, ok := res.Set().Value("host.name"); ok {
+		host = value.AsString()
+	}
+	if strings.TrimSpace(host) == "" {
+		host, _ = os.Hostname()
+	}
+	if host = strings.ToLower(strings.TrimSpace(host)); host == "" {
+		return res, nil
+	}
+	merged, err := resource.Merge(res, resource.NewSchemaless(attribute.String("host.name", host)))
+	if err != nil {
+		return nil, fmt.Errorf("configure OpenTelemetry host name: %w", err)
+	}
+	return merged, nil
 }
