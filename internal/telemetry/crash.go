@@ -120,9 +120,8 @@ func crashReportingActive() bool {
 
 // ReportDrift sends one event when an upstream tool's schema changed, so a person
 // hears of it. It is the one handled error sent beside crashes, tagged alert=true.
-// Both outcomes go at error level, because
-// the project's alert workflow fires only on high priority issues and Sentry rates
-// a warning medium (measured 2026-11-11, COI-3608).
+// Both outcomes go at error level, because the project's alert workflow fires only
+// on high priority issues and Sentry rates a warning medium (2026-11-11, COI-3608).
 func ReportDrift(tool string, admitted bool, detail string) {
 	if !crashReportingActive() {
 		return
