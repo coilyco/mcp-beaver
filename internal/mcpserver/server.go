@@ -131,6 +131,9 @@ func New(name, specPath string, src []byte) (*Server, error) {
 	if providers, err = providers.withLogins(logins); err != nil {
 		return nil, err
 	}
+	if err := providers.checkMinted(cfg); err != nil {
+		return nil, err
+	}
 	cfg.Providers = providers.providers
 	rt := newRuntime(cfg)
 	forwardHeaders, err := parseForwardHeaders(sources)
