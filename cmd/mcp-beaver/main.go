@@ -8,7 +8,7 @@
 //	mcp-beaver serve-upstream --upstream <url> --tool <name> [--pin <tool>.<arg>=<value>] [--upstream-header <name>=<template>]
 //	mcp-beaver serve-upstream /spec/<name>.mcp.kdl
 //	mcp-beaver lint-upstream --tool <name> --read-only heuristic
-//	mcp-beaver pull <registry-name> [--scope read-only|read-write|all] [-o <out>]
+//	mcp-beaver pull <registry-name> [--scope read-only|read-write|all | --serve-all] [-o <out>]
 //
 // It parses the spec through umbra's opcore engine, projects one MCP tool
 // plus one POST /api/{tool-name} endpoint per grant, and binds one HTTP
@@ -69,7 +69,7 @@ func run(argv []string) error {
 
 func runContext(ctx context.Context, argv []string) error {
 	if len(argv) == 0 {
-		return fmt.Errorf("usage: mcp-beaver serve <spec.mcp.kdl> [--http :8080] | mcp-beaver serve-ssm <spec.mcp.kdl> [--http :8080] | mcp-beaver serve-s3 <spec.mcp.kdl> [--http :8080] | mcp-beaver serve-upstream (<spec.mcp.kdl> | --upstream <mcp-url> (--tool <name> [--tool <name> ...] | --serve-all [--deny <tool>=<class>:<reason> ...])) | mcp-beaver lint <spec.mcp.kdl> | mcp-beaver lint-upstream (<spec.mcp.kdl> | --tool <name> | --serve-all [--deny <tool>=<class>:<reason>]) [--read-only heuristic|strict] [--deny-check [--from <tools.json>]] [--upstream <mcp-url>] | mcp-beaver pull <registry-name> [--scope read-only|read-write|all] [-o <out>] | mcp-beaver directory -o <dir> [--scope read-only|read-write|all] [--limit <n>] [--timeout <d>] [--from <sweep.json>] | mcp-beaver flatten <spec.mcp.kdl> [-o <out>] [--check] | mcp-beaver version")
+		return fmt.Errorf("usage: mcp-beaver serve <spec.mcp.kdl> [--http :8080] | mcp-beaver serve-ssm <spec.mcp.kdl> [--http :8080] | mcp-beaver serve-s3 <spec.mcp.kdl> [--http :8080] | mcp-beaver serve-upstream (<spec.mcp.kdl> | --upstream <mcp-url> (--tool <name> [--tool <name> ...] | --serve-all [--deny <tool>=<class>:<reason> ...])) | mcp-beaver lint <spec.mcp.kdl> | mcp-beaver lint-upstream (<spec.mcp.kdl> | --tool <name> | --serve-all [--deny <tool>=<class>:<reason>]) [--read-only heuristic|strict] [--deny-check [--from <tools.json>]] [--upstream <mcp-url>] | mcp-beaver pull <registry-name> [--scope read-only|read-write|all | --serve-all] [-o <out>] | mcp-beaver directory -o <dir> [--scope read-only|read-write|all] [--limit <n>] [--timeout <d>] [--from <sweep.json>] | mcp-beaver flatten <spec.mcp.kdl> [-o <out>] [--check] | mcp-beaver version")
 	}
 	switch argv[0] {
 	case "serve":
