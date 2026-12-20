@@ -1,4 +1,4 @@
-// forgejo-issues.mcp.kdl - the worked "hello world" mcp-beaver spec.
+// github-issues.mcp.kdl - the worked "hello world" mcp-beaver spec.
 //
 // The body is the FROZEN mcp-beaver inline grammar (mcp-beaver#6), parsed by
 // umbra's `opcore.ParseInline` - stated directly from KDL, with no vendored
@@ -21,26 +21,26 @@
 // initialize handshake. Bounded at 500 characters, because a consumer that
 // inlines it pays for it every turn, once per rostered server.
 instructions {
-    text "Issues on repositories hosted at forgejo.coilysiren.me."
+    text "Issues on repositories hosted at github.com."
     text "Reach for it to read an issue thread, file one, comment, or close one."
     text "Issues only: it does not read code, pull requests, or repository settings."
 }
 
-wrap ward mcp forgejo {
-    base-url "forgejo.coilysiren.me/api/v1"
+wrap ward mcp github {
+    base-url "api.github.com"
 
     // Secret resolved at RUN time through umbra's value-provider registry
     // (the `env` builtin), never baked into the image. How the env reaches the
     // container is the deployer's concern, outside this spec.
     auth header-token {
         header "Authorization"
-        prefix "token "
-        value env "FORGEJO_TOKEN"
+        prefix "Bearer "
+        value env "GITHUB_TOKEN"
     }
 
-    // Scope gate: every {owner} path leaf must match a coilyco-* / kai owner.
+    // Scope gate: every {owner} path leaf must match the coilyco or coilysiren owner.
     // Enforced on the MCP surface exactly as umbra enforces it on a CLI.
-    restrict owner matches "coilyco-*" "kai"
+    restrict owner matches "coilyco" "coilysiren"
 
     // ---- the exposed surface ----------------------------------------------
     // verb + resource -> HTTP method by convention -> one MCP tool.
@@ -51,31 +51,29 @@ wrap ward mcp forgejo {
     // and typed arrays - which is how labels ride along on creation instead of
     // costing a second `add issue-label` call per issue.
     //
-    // items="integer" because Forgejo's CreateIssueOption takes label IDs.
-    // Declaring them as strings parses fine and then silently labels nothing,
-    // since the ids arrive quoted. `milestone` and `assignees` have the same
-    // shape if a deployment wants them.
+    // items="string" because GitHub takes label names. `assignees` has the same
+    // shape if a deployment wants it.
     can create issue {
         path "/repos/{owner}/{repo}/issues"   // POST -> tool `create_issue`
         body {
             field "title" type="string" required=#true
             field "body" type="string"
-            array "labels" items="integer"
+            array "labels" items="string"
         }
     }
     can get issue {
-        path "/repos/{owner}/{repo}/issues/{index}"   // GET -> tool `get_issue`
+        path "/repos/{owner}/{repo}/issues/{number}"   // GET -> tool `get_issue`
     }
     can list issue {
         path "/repos/{owner}/{repo}/issues"   // GET -> tool `list_issue`
         query "state"
     }
     can comment issue {
-        path "/repos/{owner}/{repo}/issues/{index}/comments"   // POST -> `comment_issue`
+        path "/repos/{owner}/{repo}/issues/{number}/comments"   // POST -> `comment_issue`
         body "body"
     }
     can close issue {
-        path "/repos/{owner}/{repo}/issues/{index}"   // PATCH -> `close_issue`
+        path "/repos/{owner}/{repo}/issues/{number}"   // PATCH -> `close_issue`
         set state="closed"   // fixed-body toggle: tool sends exactly {"state":"closed"}
     }
 

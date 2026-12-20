@@ -19,7 +19,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-const instrumentationScope = "forgejo.coilysiren.me/coilyco-flight-deck/mcp-beaver"
+const instrumentationScope = "github.com/coilyco/mcp-beaver"
 
 const transportTraceparentHeader = "X-Ward-Mcp-Transport-Traceparent"
 

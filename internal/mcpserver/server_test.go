@@ -216,14 +216,14 @@ func containsAny(list []any, name string) bool {
 }
 
 // TestToolsListFromSpec proves the tool list is derived from a `.mcp.kdl`: the
-// committed forgejo example projects exactly its five grants, one tool each,
+// committed github example projects exactly its five grants, one tool each,
 // named verb_resource, with no delete tool (deny-by-absence).
 func TestToolsListFromSpec(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "..", "examples", "forgejo-issues.mcp.kdl"))
+	src, err := os.ReadFile(filepath.Join("..", "..", "examples", "github-issues.mcp.kdl"))
 	if err != nil {
 		t.Fatalf("read example: %v", err)
 	}
-	s, err := New("forgejo-issues", filepath.Join("..", "..", "examples", "forgejo-issues.mcp.kdl"), src)
+	s, err := New("github-issues", filepath.Join("..", "..", "examples", "github-issues.mcp.kdl"), src)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -279,8 +279,8 @@ func TestToolsListFromSpec(t *testing.T) {
 	if labels["type"] != "array" {
 		t.Errorf("labels = %v, want an array", labels)
 	}
-	if items, _ := labels["items"].(map[string]any); items["type"] != "integer" {
-		t.Errorf("labels items = %v, want integer ids: string ids arrive quoted and label nothing", items)
+	if items, _ := labels["items"].(map[string]any); items["type"] != "string" {
+		t.Errorf("labels items = %v, want string label names, the typed item the example declares", items)
 	}
 	required, _ := schema["required"].([]any)
 	if !containsAny(required, "title") {

@@ -875,7 +875,7 @@ func (s *stringSliceFlag) Set(v string) error {
 }
 
 // serverName derives the MCP serverInfo name from the spec filename, stripping
-// the `.mcp.kdl` (or `.kdl`) suffix: `/spec/forgejo-issues.mcp.kdl` -> `forgejo-issues`.
+// the `.mcp.kdl` (or `.kdl`) suffix: `/spec/github-issues.mcp.kdl` -> `github-issues`.
 func serverName(specPath string) string {
 	base := filepath.Base(specPath)
 	base = strings.TrimSuffix(base, ".kdl")
