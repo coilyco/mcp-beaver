@@ -1,0 +1,37 @@
+// spotify-login.mcp.kdl - user data through the `authorization_code` grant: a
+// person signs in once and Redis keeps the tokens (docs/oauth2.md).
+//
+// One upstream account per deployment, and whoever signs in first owns it, so
+// keep /mcp and /oauth/callback behind your own authentication.
+//
+// Not verified against Spotify: it needs a registered app and a browser sign-in.
+
+rate-limit "1/1s"
+
+oauth2-client "spotify" {
+    grant "authorization_code"
+    authorize-url "https://accounts.spotify.com/authorize"
+    token-url "https://accounts.spotify.com/api/token"
+    redirect-url "https://beaver.example.com/oauth/callback"
+    client-id env "SPOTIFY_CLIENT_ID"
+    client-secret env "SPOTIFY_CLIENT_SECRET"
+    scope "user-read-currently-playing"
+    store redis env "TOKEN_REDIS_URL"
+}
+
+instructions {
+    text "Spotify: read what the signed-in account is playing."
+}
+
+wrap ward mcp spotify-login {
+    base-url "https://api.spotify.com/v1"
+
+    auth bearer {
+        value oauth2 "spotify"
+    }
+
+    can get currently_playing {
+        path "/me/player/currently-playing"
+        describe "The track the signed-in account is playing now."
+    }
+}

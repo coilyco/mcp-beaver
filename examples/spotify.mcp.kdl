@@ -1,5 +1,5 @@
 // spotify.mcp.kdl - Spotify's public catalog over `client_credentials`, so no
-// user data: no playlists, library, or playback (those need authorization_code).
+// user data: no playlists, library, or playback (spotify-login.mcp.kdl covers those).
 //
 // Needs a Spotify app, and since February 2026 a Premium owner in development
 // mode. Search takes at most 10 results there. Not run against the live API.

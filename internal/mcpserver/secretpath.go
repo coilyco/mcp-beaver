@@ -3,11 +3,18 @@ package mcpserver
 import (
 	"context"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/coilyco/umbra/http/opcore"
 )
+
+// declaredURLs are guardfile literals a path prefix must not be cut out of, such
+// as a sign-in URL under /v1 beside an API base of /v1.
+var declaredURLs sync.Map
+
+func registerDeclaredURL(raw string) { declaredURLs.Store(raw, true) }
 
 // secretPaths holds the base-url path prefixes this process must never emit.
 // Package scope beside the process logger, because the two redactors it feeds
@@ -53,8 +60,19 @@ func redactSecretPaths(text string) string {
 	secretPaths.mu.RLock()
 	prefixes := append([]string(nil), secretPaths.prefixes...)
 	secretPaths.mu.RUnlock()
+	var held []string
+	declaredURLs.Range(func(key, _ any) bool {
+		if raw, ok := key.(string); ok && strings.Contains(text, raw) {
+			text = strings.ReplaceAll(text, raw, "\x00"+strconv.Itoa(len(held))+"\x00")
+			held = append(held, raw)
+		}
+		return true
+	})
 	for _, prefix := range prefixes {
 		text = strings.ReplaceAll(text, prefix, "/<redacted>")
+	}
+	for i, raw := range held {
+		text = strings.ReplaceAll(text, "\x00"+strconv.Itoa(i)+"\x00", raw)
 	}
 	return text
 }

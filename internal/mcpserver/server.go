@@ -58,6 +58,8 @@ type Server struct {
 	files       http.Handler
 	filesPrefix string
 	closeFn     func() error
+	// logins are the `authorization_code` clients /oauth/callback completes.
+	logins map[string]*loginSession
 	// refusal names why the proxy refuses an unlisted tool, when it knows.
 	refusal func(tool string) (string, bool)
 	// mu guards tools and handlers, which a full-set proxy extends at runtime.
@@ -116,6 +118,17 @@ func New(name, specPath string, src []byte) (*Server, error) {
 	}
 	providers, err := NewProviderSet(oauth2Clients, nil)
 	if err != nil {
+		return nil, err
+	}
+	loginClients, err := parseLoginClients(sources)
+	if err != nil {
+		return nil, err
+	}
+	logins := newLoginSessions(name, loginClients)
+	if len(logins) != len(loginClients) {
+		return nil, fmt.Errorf("mcp-beaver: an `oauth2-client` name is declared twice")
+	}
+	if providers, err = providers.withLogins(logins); err != nil {
 		return nil, err
 	}
 	cfg.Providers = providers.providers
@@ -297,6 +310,7 @@ func New(name, specPath string, src []byte) (*Server, error) {
 		vacated:        vacated,
 		oauth2Clients:  providers.names,
 		providers:      providers,
+		logins:         logins,
 		name:           name,
 		specPath:       specPath,
 		descs:          descs,
@@ -717,10 +731,14 @@ func (s *Server) NotReadOnly() []string {
 // Close releases any upstream session resources. Local opcore-backed servers do
 // not hold additional runtime state, so Close is a no-op there.
 func (s *Server) Close() error {
-	if s.closeFn == nil {
-		return nil
+	var errs []error
+	for _, login := range s.logins {
+		errs = append(errs, login.close())
 	}
-	return s.closeFn()
+	if s.closeFn != nil {
+		errs = append(errs, s.closeFn())
+	}
+	return errors.Join(errs...)
 }
 
 // Handler exposes the runtime on /mcp using the official SDK streamable HTTP
@@ -757,13 +775,17 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc(adminDescribePath, s.serveAdminDescribe)
 	mux.HandleFunc(adminReloadPath, s.serveAdminReload)
+	if len(s.logins) > 0 {
+		mux.HandleFunc(oauthCallbackPath, s.serveOAuthCallback)
+	}
 	if s.files != nil {
 		mux.Handle(s.filesPrefix, s.files)
 	}
 	return otelhttp.NewHandler(withRequestDeadline(s.transportDeadline(), mux), "mcp-beaver HTTP",
-		// A file link is its own capability, so it is kept out of traces.
+		// A file link is its own capability, and a callback URL carries the
+		// authorization code, so both are kept out of traces.
 		otelhttp.WithFilter(func(r *http.Request) bool {
-			return r.URL.Path != "/healthz" && (s.files == nil || !strings.HasPrefix(r.URL.Path, s.filesPrefix))
+			return r.URL.Path != "/healthz" && r.URL.Path != oauthCallbackPath && (s.files == nil || !strings.HasPrefix(r.URL.Path, s.filesPrefix))
 		}),
 	)
 }
