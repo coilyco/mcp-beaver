@@ -107,6 +107,10 @@ func runContext(ctx context.Context, argv []string) error {
 // mutation-name heuristic behind --read-only. With --upstream it connects and
 // checks against upstream truth, which is a rollout or smoke step, not CI.
 func runLintUpstream(ctx context.Context, out io.Writer, argv []string) error {
+	return runLintUpstreamTo(ctx, out, os.Stderr, argv)
+}
+
+func runLintUpstreamTo(ctx context.Context, out, errOut io.Writer, argv []string) error {
 	fs := flag.NewFlagSet("lint-upstream", flag.ContinueOnError)
 	upstream := fs.String("upstream", "", "connect to this MCP upstream and check the allowlist against its advertised tools")
 	readOnly := fs.String("read-only", "", "assert the allowlist is read-only, as `mode`: heuristic screens tool names offline, strict requires --upstream and checks readOnlyHint")
@@ -164,11 +168,18 @@ func runLintUpstream(ctx context.Context, out io.Writer, argv []string) error {
 			return err
 		}
 	}
+	var unhinted []string
 	// A guardfile always names its upstream, so a file lint connects unless
 	// nothing asks it to: --read-only strict is the ask, and a bare file lint
 	// stays offline like `lint`. A recorded listing keeps the run offline.
 	if inputs.upstream != "" && *from == "" && (fs.Arg(0) == "" || mode == readOnlyStrict) {
-		if err := checkUpstreamAllowlist(ctx, inputs.upstream, allowlist, inputs.options, mode, *connectTimeout); err != nil {
+		unhinted, err = checkUpstreamAllowlist(ctx, inputs.upstream, allowlist, inputs.options, mode, *connectTimeout)
+		if err != nil {
+			return err
+		}
+	}
+	if mode == readOnlyHeuristic {
+		if err := reportHeuristicCoverage(errOut, len(allowlist), unhinted); err != nil {
 			return err
 		}
 	}
@@ -180,9 +191,22 @@ func runLintUpstream(ctx context.Context, out io.Writer, argv []string) error {
 	return nil
 }
 
+// reportHeuristicCoverage keeps a clean name screen from reading as proof: it
+// caught 6 of 24 declared mutators on a live sample (COI-179).
+func reportHeuristicCoverage(errOut io.Writer, screened int, unhinted []string) error {
+	note := fmt.Sprintf("read-only heuristic: %d tool name(s) screened, none carries a mutation verb. "+
+		"A name screen is not proof; --read-only strict asks the upstream.\n", screened)
+	if len(unhinted) > 0 {
+		note += "read-only heuristic: the upstream does not annotate these readOnlyHint: " +
+			strings.Join(unhinted, ", ") + "\n"
+	}
+	_, err := io.WriteString(errOut, note)
+	return err
+}
+
 // checkUpstreamAllowlist builds the same proxy serve-upstream builds. That
 // connect already fails when an allowlisted tool is absent upstream, so the
-// only check added here is the readOnlyHint one.
+// only check added here is the readOnlyHint one, which it returns in heuristic mode.
 func checkUpstreamAllowlist(
 	ctx context.Context,
 	upstream string,
@@ -190,24 +214,22 @@ func checkUpstreamAllowlist(
 	opts mcpserver.ProxyOptions,
 	mode readOnlyMode,
 	connectTimeout time.Duration,
-) error {
+) ([]string, error) {
 	srv, err := connectProxyWithRetry(ctx, connectTimeout, time.Second, func(ctx context.Context) (*mcpserver.Server, error) {
 		return mcpserver.NewProxyWithOptions(ctx, "mcp-beaver-lint", "", upstream, allowlist, opts)
 	})
 	if err != nil {
-		return fmt.Errorf("connect upstream %q: %w", upstream, err)
+		return nil, fmt.Errorf("connect upstream %q: %w", upstream, err)
 	}
 	defer func() { _ = srv.Close() }()
-	if mode != readOnlyStrict {
-		return nil
-	}
-	if mutable := srv.NotReadOnly(); len(mutable) > 0 {
-		return fmt.Errorf(
+	mutable := srv.NotReadOnly()
+	if mode == readOnlyStrict && len(mutable) > 0 {
+		return nil, fmt.Errorf(
 			"upstream %q does not annotate these allowlisted tools readOnlyHint: %s",
 			upstream, strings.Join(mutable, ", "),
 		)
 	}
-	return nil
+	return mutable, nil
 }
 
 type readOnlyMode int
