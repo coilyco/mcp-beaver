@@ -58,7 +58,7 @@
     if (!message || message.jsonrpc !== "2.0") return;
     // The host pushes the tool's own result in, so the widget renders the
     // same bytes the model read rather than fetching its own copy.
-    if (message.method === "ui/notifications/tool-result") render(message.params && message.params.result);
+    if (message.method === "ui/notifications/tool-result") render(message.params);
     if (message.id === 1) {
       send({ method: "ui/notifications/initialized" });
       send({
