@@ -36,6 +36,9 @@ type shutdownFunc func(context.Context) error
 
 // Runtime owns the providers installed by Setup.
 type Runtime struct {
+	// SentryTraceErr is why Sentry tracing stayed off. It never fails a start.
+	SentryTraceErr error
+
 	enabled      bool
 	shutdowns    []shutdownFunc
 	shutdownOnce sync.Once
@@ -62,7 +65,8 @@ func Setup(ctx context.Context, defaultServiceName string) (*Runtime, error) {
 
 	tracesEnabled := signalEnabled(tracesExporterEnv, tracesEndpointEnv)
 	metricsEnabled := signalEnabled(metricsExporterEnv, metricsEndpointEnv)
-	if !tracesEnabled && !metricsEnabled {
+	sentryExporter, sentryErr := newSentryTraceExporter(ctx)
+	if !tracesEnabled && !metricsEnabled && sentryExporter == nil {
 		if strings.TrimSpace(os.Getenv("OTEL_RESOURCE_ATTRIBUTES")) != "" {
 			if _, err := configuredResource(ctx, defaultServiceName); err != nil {
 				return nil, err
@@ -70,7 +74,7 @@ func Setup(ctx context.Context, defaultServiceName string) (*Runtime, error) {
 		}
 		otel.SetTracerProvider(tracenoop.NewTracerProvider())
 		otel.SetMeterProvider(metricnoop.NewMeterProvider())
-		return &Runtime{}, nil
+		return &Runtime{SentryTraceErr: sentryErr}, nil
 	}
 
 	res, err := configuredResource(ctx, defaultServiceName)
@@ -78,17 +82,22 @@ func Setup(ctx context.Context, defaultServiceName string) (*Runtime, error) {
 		return nil, err
 	}
 
-	runtime := &Runtime{enabled: true}
+	runtime := &Runtime{enabled: true, SentryTraceErr: sentryErr}
 	var tracerProvider *sdktrace.TracerProvider
+	spanOptions := []sdktrace.TracerProviderOption{sdktrace.WithResource(res)}
 	if tracesEnabled {
 		exporter, err := autoexport.NewSpanExporter(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("configure OpenTelemetry traces: %w", err)
 		}
-		tracerProvider = sdktrace.NewTracerProvider(
-			sdktrace.WithBatcher(exporter),
-			sdktrace.WithResource(res),
-		)
+		spanOptions = append(spanOptions, sdktrace.WithBatcher(exporter))
+	}
+	// Registered second so a hung Sentry cannot spend the OTLP flush deadline.
+	if sentryExporter != nil {
+		spanOptions = append(spanOptions, sdktrace.WithBatcher(sentryExporter))
+	}
+	if tracesEnabled || sentryExporter != nil {
+		tracerProvider = sdktrace.NewTracerProvider(spanOptions...)
 		runtime.shutdowns = append(runtime.shutdowns, tracerProvider.Shutdown)
 	}
 
