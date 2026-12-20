@@ -79,6 +79,7 @@ func (s *Server) SetRequestTimeout(d time.Duration) {
 // The default is copied rather than rebuilt so its redirect guard survives.
 func newRuntime(cfg opcore.RuntimeConfig) *opcore.Runtime {
 	rt := opcore.NewRuntime(cfg)
+	defer func() { rt.Client = withLinkCapture(rt.Client) }()
 	if cfg.Client == nil {
 		client := *rt.Client
 		client.Timeout = 0
@@ -1053,6 +1054,9 @@ func toolHandler(rt *opcore.Runtime, desc opcore.Descriptor, pins []queryPin, ex
 		}
 		args := splitArgs(schema, rawArgs)
 		keepNumberDigits(args, req.Params.Arguments)
+		if desc.SQL == nil {
+			keepBodyDigits(args.Body, req.Params.Arguments)
+		}
 		// A pinned parameter is absent from the schema, so a caller supplying it
 		// is now refused above rather than silently overruled here, and this
 		// assignment still cannot be contested.
@@ -1065,14 +1069,15 @@ func toolHandler(rt *opcore.Runtime, desc opcore.Descriptor, pins []queryPin, ex
 				args.Query[name] = value
 			}
 		}
-		resp, err := (&opcore.Operation{Desc: desc, RT: rt}).Execute(ctx, args)
+		callCtx, links := captureLinks(ctx)
+		resp, err := (&opcore.Operation{Desc: desc, RT: rt}).Execute(callCtx, args)
 		if err != nil {
 			return toolError(err), nil
 		}
 		if extract != nil {
 			return extractToolSuccess(ctx, resp, extract), nil
 		}
-		return toolSuccess(resp, desc), nil
+		return toolSuccess(resp, desc, nextPageFrom(*links, desc, authQueryNames(rt.Auth))), nil
 	}
 }
 

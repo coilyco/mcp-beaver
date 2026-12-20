@@ -145,7 +145,7 @@ func withArgPins(pins []ArgPin, providers ProviderSet, next mcp.ToolHandler) mcp
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		args := map[string]any{}
 		if len(req.Params.Arguments) > 0 {
-			if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
+			if err := unmarshalArguments(req.Params.Arguments, &args); err != nil {
 				return toolError(fmt.Errorf("invalid tool arguments: %w", err)), nil
 			}
 		}
