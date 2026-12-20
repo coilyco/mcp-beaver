@@ -56,8 +56,8 @@ github.com/clipperhouse/displaywidth v0.10.0 h1:GhBG8WuerxjFQQYeuZAeVTuyxuX+Urai
 github.com/clipperhouse/displaywidth v0.10.0/go.mod h1:XqJajYsaiEwkxOj4bowCTMcT1SgvHo9flfF3jQasdbs=
 github.com/clipperhouse/uax29/v2 v2.6.0 h1:z0cDbUV+aPASdFb2/ndFnS9ts/WNXgTNNGFoKXuhpos=
 github.com/clipperhouse/uax29/v2 v2.6.0/go.mod h1:Wn1g7MK6OoeDT0vL+Q0SQLDz/KpfsVRgg6W7ihQeh4g=
-github.com/coilyco/umbra v0.272.0 h1:1FnMzF/8xzqaG8gZRHqKLA9SvQ3CDc8vcG7Q7Ohcdrw=
-github.com/coilyco/umbra v0.272.0/go.mod h1:xWsL1Hqx1SNijFNP17rgsvC9PQZJkGG/4RX+yoWZaOw=
+github.com/coilyco/umbra v0.310.0 h1:+ZBJhcFD2UyOQa0/h3BDpM4fn/FKFXqp8uA9k1srh0Y=
+github.com/coilyco/umbra v0.310.0/go.mod h1:xWsL1Hqx1SNijFNP17rgsvC9PQZJkGG/4RX+yoWZaOw=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc h1:U9qPSI2PIWSS1VwoXQT9A3Wy9MM3WgvqSxFWenqJduM=
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
