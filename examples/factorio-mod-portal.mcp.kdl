@@ -1,0 +1,31 @@
+// factorio-mod-portal.mcp.kdl - a paginated public read with no credential.
+// `page` and `page_size` are typed, so a non-number is refused, not forwarded.
+//
+// Live, 2026-12-20: page 2 of size 2 answered with page=2 and two results.
+
+rate-limit "1/1s"
+
+instructions {
+    text "The Factorio mod portal: page through the mod list, or read one mod by its exact name."
+    text "Answers carry `pagination`: ask for the next page with `page`."
+}
+
+wrap ward mcp factorio-mods {
+    base-url "https://mods.factorio.com/api"
+
+    auth none
+
+    can list mods {
+        path "/mods"
+        describe "One page of the mod list."
+        query {
+            field "page" type="integer" minimum=1
+            field "page_size" type="integer" minimum=1 maximum=25 required=#true
+        }
+    }
+
+    can get mod {
+        path "/mods/{name}"
+        describe "One mod and its releases, by the exact `name` from list_mods."
+    }
+}
