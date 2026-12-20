@@ -50,6 +50,21 @@ func scalarString(v any) string {
 	return fmt.Sprintf("%v", v)
 }
 
+// keepBodyDigits restores whole numbers a float64 would change. Not for a `sql`
+// grant: umbra checks a parameter's bounds only on a float64, so another type
+// would bind past `maximum`.
+func keepBodyDigits(body map[string]any, arguments json.RawMessage) {
+	var sent map[string]json.RawMessage
+	if json.Unmarshal(arguments, &sent) != nil {
+		return
+	}
+	for name := range body {
+		if exact, ok := decodeExact(sent[name]); ok {
+			body[name] = exact
+		}
+	}
+}
+
 // keepNumberDigits rewrites numbers bound for the URL from the literal the caller
 // sent. A float64 round trip prints a large ID as an exponent or as its neighbour.
 func keepNumberDigits(args opcore.Args, arguments json.RawMessage) {
@@ -101,8 +116,8 @@ func plainNumber(raw json.RawMessage) (json.Number, bool) {
 // the two used to disagree, and the text half is what a head-slicing consumer
 // cuts, so leading the structured half alone would have left the caveat where
 // it always got destroyed (mcp-beaver#68).
-func toolSuccess(resp opcore.Response, desc opcore.Descriptor) *mcp.CallToolResult {
-	result := any(resp.Decoded)
+func toolSuccess(resp opcore.Response, desc opcore.Descriptor, next *nextPage) *mcp.CallToolResult {
+	result := exactResult(resp.Decoded, resp.Raw)
 	if result == nil {
 		text := string(resp.Raw)
 		if text == "" {
@@ -111,6 +126,7 @@ func toolSuccess(resp opcore.Response, desc opcore.Descriptor) *mcp.CallToolResu
 		result = text
 	}
 	cov := newCoverage(resp, result)
+	cov.Next = next
 	// A `max-rows` bound means this runtime really did cut the result, and
 	// umbra states that at the END of the payload - the position #68 exists
 	// because a slicing consumer destroys it. Lift it to the front.

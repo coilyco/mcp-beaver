@@ -12,7 +12,7 @@ import (
 // keeping the two `truncated` statements side by side.
 func sqlPayload(t *testing.T, desc opcore.Descriptor, decoded map[string]any) (coverage, map[string]any) {
 	t.Helper()
-	res := toolSuccess(opcore.Response{Decoded: decoded, Status: "OK"}, desc)
+	res := toolSuccess(opcore.Response{Decoded: decoded, Status: "OK"}, desc, nil)
 	text, ok := res.Content[0].(*mcp.TextContent)
 	if !ok {
 		t.Fatalf("unexpected content %T", res.Content[0])

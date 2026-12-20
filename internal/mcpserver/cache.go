@@ -205,6 +205,10 @@ func cacheKey(name string, arguments json.RawMessage) (string, bool) {
 	if err := json.Unmarshal(arguments, &decoded); err != nil {
 		return "", false
 	}
+	// Two long ids that a float64 cannot tell apart are still two questions.
+	if exact, ok := decodeExact(arguments); ok {
+		decoded = exact
+	}
 	canonical, err := json.Marshal(decoded)
 	if err != nil {
 		return "", false

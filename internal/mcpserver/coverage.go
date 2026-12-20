@@ -38,6 +38,8 @@ type coverage struct {
 	// upstream failed to bound becomes visible to the author on the first call
 	// rather than after a day of investigation.
 	Items map[string]int `json:"items,omitempty"`
+	// Next is present when the upstream's `link:` header named another page.
+	Next *nextPage `json:"next,omitempty"`
 	// Pages is present only on an extracted document. It is one of the two
 	// places this runtime can honestly state a shown-of-total, because the
 	// bound is its own rather than the upstream's.
@@ -84,6 +86,12 @@ var resultOutputSchema = json.RawMessage(`{
 				"bytes":{"type":"integer"},
 				"over_budget":{"type":"boolean"},
 				"items":{"type":"object","description":"Array lengths in the payload, keyed by dotted field path.","additionalProperties":{"type":"integer"}},
+				"next":{
+					"type":"object",
+					"description":"The upstream named another page. Call again with these arguments changed to reach it. Empty when the tool declares none of them.",
+					"properties":{"arguments":{"type":"object"}},
+					"required":["arguments"]
+				},
 				"pages":{
 					"type":"object",
 					"description":"Pages read of pages the document holds. Present only on an extracted document.",

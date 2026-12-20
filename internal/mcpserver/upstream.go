@@ -2,7 +2,6 @@ package mcpserver
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -269,7 +268,7 @@ func (p *proxyBackend) toolHandler(name string) mcp.ToolHandler {
 		}
 		args := map[string]any{}
 		if len(req.Params.Arguments) > 0 {
-			if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
+			if err := unmarshalArguments(req.Params.Arguments, &args); err != nil {
 				return toolError(fmt.Errorf("invalid tool arguments: %w", err)), nil
 			}
 		}

@@ -6,7 +6,7 @@
 
 **Projection.** Each grant becomes one tool and one endpoint named `verb_resource`, with a draft-07 `inputSchema`, a description from `describe`, a title, annotations derived from the HTTP behavior, and a `{coverage, result}` output schema (`internal/mcpserver`). The surface is exactly the `can` grants, so an unwritten grant is an absent tool.
 
-**Coverage first.** Every result leads with `coverage` (`truncated`, `bytes`, `over_budget` past the smallest measured consumer cap, and `items` naming each array and length) and carries the payload under `result`, because a harness that bounds a result keeps the front. The envelope is a struct, so field order is a contract.
+**Coverage first.** Every result leads with `coverage` (`truncated`, `bytes`, `over_budget` past the smallest consumer cap, `items` naming each array and length, `next.arguments` on a `link:` next page) and carries the payload under `result`, because a truncating harness keeps the front. Field order is a contract.
 
 **Execution.** Arguments route onto `opcore.Args` without flattening nested bodies, then `Operation.Execute` applies the metachar gate, `restrict` allowlist, base-url, and env-token auth. A denied or failed call is a tool result with `isError`, and violations fail before the upstream sees a request.
 
