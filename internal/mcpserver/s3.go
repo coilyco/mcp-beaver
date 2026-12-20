@@ -266,6 +266,7 @@ func s3ListHandler(client s3Client, policy s3Policy) mcp.ToolHandler {
 		// The caller's prefix narrows the policy prefix and never escapes it.
 		prefix := policy.Prefix + strings.TrimPrefix(args.Prefix, "/")
 		if strings.Contains(prefix, "..") {
+			recordRefusal(ctx, req.Params.Name, "outside-policy")
 			return toolError(fmt.Errorf("mcp-beaver: prefix %q is outside this policy", args.Prefix)), nil
 		}
 		out, err := client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{

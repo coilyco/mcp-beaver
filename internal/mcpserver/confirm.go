@@ -116,6 +116,7 @@ func withConfirmation(message string, next mcp.ToolHandler) mcp.ToolHandler {
 		if !isElicit || elicited.Action != "accept" {
 			// Anything other than an explicit accept is a refusal. A declined
 			// or dismissed prompt must not fall through to the upstream call.
+			recordRefusal(ctx, req.Params.Name, "confirm-declined")
 			return toolError(fmt.Errorf("mcp-beaver: confirmation was not accepted, tool not run")), nil
 		}
 		return next(ctx, req)

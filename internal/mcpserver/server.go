@@ -826,12 +826,13 @@ func (s *Server) installMiddleware() {
 						// The call never reaches withLogging, so this is the only
 						// server-side record of the refusal.
 						tool := toolFromRequest(req)
-						refusal := allowlistRefusal(tool)
+						refusal, rule := allowlistRefusal(tool), "allowlist"
 						if s.refusal != nil {
 							if why, ok := s.refusal(tool); ok {
-								refusal = toolError(errors.New(why))
+								refusal, rule = toolError(errors.New(why)), "withheld"
 							}
 						}
+						recordRefusal(ctx, tool, rule)
 						logger.WarnContext(ctx, "tool call refused",
 							slog.String("tool", tool), slog.String("outcome", "tool_error"),
 							slog.String("reason", redactReason(firstTextContent(refusal))))
@@ -1013,6 +1014,7 @@ func toolHandler(rt *opcore.Runtime, desc opcore.Descriptor, pins []queryPin, ex
 		}
 		// `ignore-undeclared-arguments` leaves the drop to splitArgs below.
 		if unknown := undeclaredArgs(schemaNames(schema), rawArgs); len(unknown) > 0 && !dropUndeclared {
+			recordRefusal(ctx, toolName(desc), "undeclared-arg")
 			return toolError(undeclaredArgError(toolName(desc), unknown, schemaNames(schema))), nil
 		}
 		args := splitArgs(schema, rawArgs)
