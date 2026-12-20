@@ -1,0 +1,36 @@
+// prometheus-query.mcp.kdl - query-parameter reads with typed numbers: a value
+// that is not a number is refused here, never sent upstream as a string.
+//
+// Live, 2026-12-20, against the public demo at prometheus.demo.prometheus.io.
+
+rate-limit "1/1s"
+
+instructions {
+    text "Run a PromQL query at one instant, or across a range. Times are epoch seconds."
+}
+
+wrap ward mcp prometheus {
+    base-url "https://prometheus.demo.prometheus.io/api/v1"
+
+    auth none
+
+    can get instant {
+        path "/query"
+        describe "Evaluate a PromQL expression now, or at `time`."
+        query {
+            field "query" type="string" required=#true
+            field "time" type="number"
+        }
+    }
+
+    can get range {
+        path "/query_range"
+        describe "Evaluate a PromQL expression every `step` seconds from `start` to `end`."
+        query {
+            field "query" type="string" required=#true
+            field "start" type="number" required=#true
+            field "end" type="number" required=#true
+            field "step" type="number" required=#true
+        }
+    }
+}

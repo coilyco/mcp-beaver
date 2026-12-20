@@ -1,0 +1,31 @@
+// signoz-query.mcp.kdl - POST-as-read: the query goes in a JSON body and
+// changes nothing, so `read-only` marks it for the client.
+//
+// Run against a local stub, not SigNoz. The body's `compositeQuery` is passed whole.
+
+instructions {
+    text "Run a SigNoz range query. Times are epoch milliseconds."
+}
+
+read-only "search_traces" reason="the query POST reads and writes nothing"
+
+wrap ward mcp signoz {
+    base-url "http://signoz.example:8080"
+
+    auth header-token {
+        header "SIGNOZ-API-KEY"
+        value env "SIGNOZ_API_KEY"
+    }
+
+    can search traces {
+        method "POST"
+        path "/api/v5/query_range"
+        describe "Run one range query and return its series."
+        body {
+            field "start" type="integer" required=#true
+            field "end" type="integer" required=#true
+            field "requestType" type="string" required=#true
+            object "compositeQuery" raw=true required=#true
+        }
+    }
+}
