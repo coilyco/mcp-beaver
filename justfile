@@ -51,6 +51,10 @@ serve-example *ARGS:
 lint-examples *ARGS:
     @bash scripts/ward-command.sh lint-examples "$@"
 
+# Call the public example against its real upstream. Scheduled in CI, not a gate.
+live-example:
+    sh scripts/live-example.sh
+
 # Build the GoReleaser artifacts into dist/ without tagging or publishing.
 release-snapshot:
     goreleaser release --snapshot --clean
