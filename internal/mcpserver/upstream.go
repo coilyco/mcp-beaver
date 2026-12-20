@@ -87,8 +87,8 @@ type proxyBackend struct {
 	readmitText bool
 	// policy is set under `serve all`, where the allowlist is the upstream's
 	// own listing minus the denies, and initial is every name that listing
-	// carried. A destructive tool missing from it is held until a guardfile
-	// names it. See docs/upstream.md.
+	// carried. A destructive tool no guardfile names is held, at startup or
+	// later. See docs/upstream.md.
 	policy   *DenyPolicy
 	initial  map[string]bool
 	held     map[string]bool

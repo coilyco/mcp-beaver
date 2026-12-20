@@ -6,22 +6,31 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// resolveFullSet turns the upstream's first listing into the allowlist under
-// `serve all`: every tool it lists, minus the denies. See docs/upstream.md.
+const heldReason = "states destructiveHint=true; name it with accept or deny"
+
+// resolveFullSet turns the first listing into the `serve all` allowlist: every
+// tool minus the denies and the unaccepted destructive ones. See docs/upstream.md.
 func (p *proxyBackend) resolveFullSet(tools []*mcp.Tool) error {
 	p.allowlist = nil
 	for _, tool := range tools {
-		if tool == nil || tool.Name == "" || p.initial[tool.Name] {
+		if tool == nil || tool.Name == "" || p.initial[tool.Name] || p.held[tool.Name] {
+			continue
+		}
+		if _, denied := p.policy.denied(tool.Name); denied {
+			p.initial[tool.Name] = true
+			continue
+		}
+		// Left out of initial, so a listing that drops the hint admits it.
+		if destructive(tool) && !p.policy.accepted(tool.Name) {
+			p.held[tool.Name] = true
+			logger.Warn("upstream tool withheld", "tool", boundedName(tool.Name), "reason", heldReason)
 			continue
 		}
 		p.initial[tool.Name] = true
-		if _, denied := p.policy.denied(tool.Name); denied {
-			continue
-		}
 		p.allowlist = append(p.allowlist, tool.Name)
 	}
 	if len(p.allowlist) == 0 {
-		return fmt.Errorf("mcp-beaver: `serve all` found no upstream tool outside the deny list: a server exposing nothing is a statement, not a server")
+		return fmt.Errorf("mcp-beaver: `serve all` found no upstream tool outside the deny list and the destructive hold: a server exposing nothing is a statement, not a server")
 	}
 	return nil
 }
@@ -75,8 +84,7 @@ func (p *proxyBackend) discoverLocked(tools []*mcp.Tool) discovery {
 // announceNew logs each held tool once and registers each admitted one.
 func (p *proxyBackend) announceNew(d discovery) {
 	for _, name := range d.held {
-		logger.Warn("upstream tool withheld", "tool", boundedName(name),
-			"reason", "added after startup with destructiveHint=true; name it with accept or deny")
+		logger.Warn("upstream tool withheld", "tool", boundedName(name), "reason", heldReason)
 	}
 	p.mu.Lock()
 	onNew := p.onNew

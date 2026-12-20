@@ -27,4 +27,4 @@ mcp-upstream "example/mail" { url "https://mail.example/mcp" }
 
 - **Grammar** - `serve all` refuses a `can`. A `deny` `class` is `send-as-owner`, `money`, or `irreversible-delete`, and `reason` is required. Each has a flag. No allowlist without `serve all` still refuses.
 - **At connect** the listing minus denies is served and the controls are checked. `lint` prints `*`.
-- **A later tool** passes unless it states `destructiveHint: true` with no `accept` or `deny`. Then it is withheld and logged once ([refusals.md](refusals.md)).
+- **`destructiveHint: true`** with no `accept` or `deny` is withheld, at connect or later, and logged once ([refusals.md](refusals.md)).

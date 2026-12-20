@@ -323,3 +323,28 @@ mcp-upstream "test/things" {
 		t.Fatalf("serve-upstream error = %v, want the mix refused", err)
 	}
 }
+
+func TestPullServeAllDeniesWhatDenyCheckWouldReport(t *testing.T) {
+	upstream := hintedUpstream(t)
+	var out strings.Builder
+	if err := runPull(context.Background(), &out, []string{"test/things", "--upstream", upstream.URL + "/mcp", "--serve-all"}); err != nil {
+		t.Fatalf("runPull: %v", err)
+	}
+	text := out.String()
+	if !strings.Contains(text, "serve all\n") || strings.Contains(text, "    can ") {
+		t.Fatalf("not a serve-all guardfile:\n%s", text)
+	}
+	path := filepath.Join(t.TempDir(), "things.mcp.kdl")
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, `deny "delete_thing" class="irreversible-delete"`) {
+		t.Fatalf("the delete tool was not pre-denied:\n%s", text)
+	}
+	if err := run([]string{"lint-upstream", path, "--deny-check"}); err != nil {
+		t.Fatalf("deny-check on the generated file: %v\n%s", err, text)
+	}
+	if err := runPull(context.Background(), &out, []string{"test/things", "--upstream", upstream.URL + "/mcp", "--serve-all", "--scope", "all"}); err == nil {
+		t.Fatal("--serve-all beside --scope was accepted")
+	}
+}

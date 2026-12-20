@@ -14,7 +14,9 @@ mcp-beaver pull my/private --upstream https://mcp.example/mcp --upstream-header 
 
 ## Scope
 
-`--scope` selects by what the upstream asserted, each step an ordered subset of the next, so widening adds lines without moving any. `read-only` (the flag default) is no longer the deploy default, since Kai's COI-3937 call made that `serve all` ([upstream.md](upstream.md)), and takes `readOnlyHint: true`. `read-write` takes a hint either way. `all` adds undeclared tools. The rule is the hint, never the name: name screening caught 6 to 10 of 24 real mutators (mcp-beaver#118).
+`--scope` selects by what the upstream asserted, each step an ordered subset of the next, so widening adds lines without moving any. `read-only` (the flag default) takes `readOnlyHint: true`. `read-write` takes a hint either way. `all` adds undeclared tools. The rule is the hint, never the name: name screening caught 6 to 10 of 24 real mutators (mcp-beaver#118).
+
+`--serve-all` writes `serve all` ([upstream.md](upstream.md)), the deploy default since COI-3937, with a `deny` for each `--deny-check` finding. Read each one, then keep it or make it an `accept`.
 
 ## What the file carries and refuses
 
@@ -26,6 +28,6 @@ mcp-beaver pull my/private --upstream https://mcp.example/mcp --upstream-header 
 
 ## The prototype
 
-`scripts/registry-probe/` is the Python origin, shipped in nothing: `probe.py` writes `probe.json`, `classify.py` is the name heuristic behind #118, `gen_kdl.py` writes guardfiles, `render*.py` build pages. `just registry-guardfiles` and `registry-render` run offline. The 2026-09-01 run: 60 entries, 30 answered anonymously (21 refused with HTTP 401), 208 tools, 96 `readOnlyHint: true`, 24 false, 88 undeclared. `go test ./cmd/...` lints its 30 files.
+`scripts/registry-probe/` is the Python origin, shipped in nothing. `just registry-guardfiles` and `registry-render` run it offline. The 2026-09-01 run: 60 entries, 30 answered anonymously (21 refused with HTTP 401), 208 tools, 96 `readOnlyHint: true`, 24 false, 88 undeclared. `go test ./cmd/...` lints its 30 files.
 
 See [upstream.md](upstream.md) for the proxy and [directory.md](directory.md) for the same pull across the registry.

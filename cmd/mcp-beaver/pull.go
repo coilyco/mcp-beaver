@@ -20,6 +20,7 @@ func runPull(ctx context.Context, out io.Writer, argv []string) error {
 	registry := fs.String("registry", mcpserver.DefaultRegistry, "MCP registry base URL")
 	upstream := fs.String("upstream", "", "skip the registry and connect to this streamable-HTTP endpoint; the name is then the file's own")
 	scopeFlag := fs.String("scope", string(mcpserver.ScopeReadOnly), "which tools to allow, as `scope`: read-only, read-write, or all")
+	serveAll := fs.Bool("serve-all", false, "write `serve all` with a deny for each --deny-check finding, instead of a --scope allowlist")
 	outPath := fs.String("o", "", "write the guardfile here instead of stdout")
 	var headerFlags stringSliceFlag
 	fs.Var(&headerFlags, "upstream-header", "present a header to the upstream, as `<name>=<template>` where {env:VAR} resolves server-side (repeatable)")
@@ -34,6 +35,11 @@ func runPull(ctx context.Context, out io.Writer, argv []string) error {
 	scope, err := mcpserver.ParseScope(*scopeFlag)
 	if err != nil {
 		return err
+	}
+	scoped := false
+	fs.Visit(func(f *flag.Flag) { scoped = scoped || f.Name == "scope" })
+	if *serveAll && scoped {
+		return fmt.Errorf("pull takes --serve-all or --scope, not both: `serve all` has no allowlist to scope")
 	}
 	providers, err := upstreamProviders(oauth2Flags)
 	if err != nil {
@@ -55,7 +61,12 @@ func runPull(ctx context.Context, out io.Writer, argv []string) error {
 	if err != nil {
 		return err
 	}
-	text, err := mcpserver.RenderUpstreamGuardfile(pulled, scope)
+	var text string
+	if *serveAll {
+		text, err = mcpserver.RenderServeAllGuardfile(pulled)
+	} else {
+		text, err = mcpserver.RenderUpstreamGuardfile(pulled, scope)
+	}
 	if err != nil {
 		return err
 	}
