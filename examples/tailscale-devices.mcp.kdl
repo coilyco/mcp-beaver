@@ -1,0 +1,25 @@
+// tailscale-devices.mcp.kdl - `restrict` on a path parameter: the only tailnet
+// a caller can name is `-`, which Tailscale reads as the token's own.
+//
+// Run against a local stub, not Tailscale. Contract from their OpenAPI, 2026-12-20.
+
+rate-limit "1/1s"
+
+instructions {
+    text "Tailscale: list the devices in this token's tailnet. Pass `-` as the tailnet."
+}
+
+wrap ward mcp tailscale {
+    base-url "https://api.tailscale.com/api/v2"
+
+    auth bearer {
+        value env "TAILSCALE_API_TOKEN"
+    }
+
+    restrict tailnet matches "-"
+
+    can list devices {
+        path "/tailnet/{tailnet}/devices"
+        describe "Every device in the tailnet, with its name, addresses, and last-seen time."
+    }
+}

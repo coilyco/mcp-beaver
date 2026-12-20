@@ -1,0 +1,37 @@
+// calendly.mcp.kdl - a nested resource read in two hops: scheduled events, then
+// one event's invitees. Invitees hang off a booked event, not an event type.
+//
+// Run against a local stub, not Calendly. Contract from their OpenAPI, 2026-12-20.
+
+rate-limit "1/1s"
+
+instructions {
+    text "Calendly: list booked events, then read who was invited to one of them."
+}
+
+wrap ward mcp calendly {
+    base-url "https://api.calendly.com"
+
+    auth bearer {
+        value env "CALENDLY_TOKEN"
+    }
+
+    can list events {
+        path "/scheduled_events"
+        describe "Booked events for one user. `user` is the full user URI. Each result's `uri` ends in the uuid that list_invitees takes."
+        query {
+            field "user" type="string" required=#true
+            field "count" type="integer" minimum=1 maximum=50 required=#true
+            field "page_token" type="string"
+        }
+    }
+
+    can list invitees {
+        path "/scheduled_events/{uuid}/invitees"
+        describe "Who was invited to one booked event, by the uuid from list_events."
+        query {
+            field "count" type="integer" minimum=1 maximum=50 required=#true
+            field "page_token" type="string"
+        }
+    }
+}
