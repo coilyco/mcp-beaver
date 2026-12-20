@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"context"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -198,4 +199,24 @@ func (e *preservingExporter) count() int {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return len(e.spans)
+}
+
+func TestResourceNamesTheHostInLowercase(t *testing.T) {
+	clearTelemetryEnv(t)
+	hostOf := func() string {
+		t.Helper()
+		res, err := configuredResource(context.Background(), "mcp-beaver")
+		if err != nil {
+			t.Fatal(err)
+		}
+		value, _ := res.Set().Value("host.name")
+		return value.AsString()
+	}
+	if got, want := hostOf(), func() string { h, _ := os.Hostname(); return strings.ToLower(h) }(); got == "" || got != want {
+		t.Errorf("host.name = %q, want the lowercase hostname %q", got, want)
+	}
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "host.name=KAI-SERVER")
+	if got := hostOf(); got != "kai-server" {
+		t.Errorf("a configured host.name read %q, want kai-server", got)
+	}
 }
