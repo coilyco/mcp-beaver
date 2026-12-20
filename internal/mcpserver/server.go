@@ -182,6 +182,14 @@ func New(name, specPath string, src []byte) (*Server, error) {
 		return nil, err
 	}
 	vacated = append(vacated, dropVacantControls(confirmations, inheritedControls, minted)...)
+	readOnlys, err := parseReadOnly(sources)
+	if err != nil {
+		return nil, err
+	}
+	vacated = append(vacated, dropVacantControls(readOnlys, inheritedControls, minted)...)
+	if err := applyReadOnly(readOnlys, descs, tools); err != nil {
+		return nil, err
+	}
 	stubs, err := parseWithheld(sources)
 	if err != nil {
 		return nil, err
@@ -247,7 +255,7 @@ func New(name, specPath string, src []byte) (*Server, error) {
 	// Built before telemetry and folded into the tool list, so the info tool
 	// is a first-class member of the served surface: bounded in metrics like
 	// any grant, and reported by ToolNames and `mcp-beaver lint`.
-	infoTool, err := serverInfoTool(infoCfg, tools)
+	infoTool, err := serverInfoTool(infoCfg, name, tools)
 	if err != nil {
 		return nil, err
 	}
@@ -303,6 +311,7 @@ func New(name, specPath string, src []byte) (*Server, error) {
 	for _, d := range descs {
 		desc := d
 		spec := toolSpec(desc)
+		markReadOnly(readOnlys, spec)
 		applyAppMeta(appMeta, spec)
 		_, dropUndeclared := ignoreUndeclared[spec.Name]
 		handler := toolHandler(rt, desc, queryPins[spec.Name], extracts[spec.Name], providers, dropUndeclared)
@@ -448,7 +457,7 @@ func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string
 		// what the proxy will serve, since a snapshot fails closed on any tool
 		// the upstream does not, so a misstated control is a startup error
 		// rather than a connection attempt.
-		if surface, err = resolveProxySurface(allowTools, opts); err != nil {
+		if surface, err = resolveProxySurface(name, allowTools, opts); err != nil {
 			return nil, err
 		}
 		if telemetry, err = newInstrumentation("upstream", surface.all); err != nil {
@@ -467,7 +476,7 @@ func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string
 			return nil, err
 		}
 		allowTools = proxy.allowlistCopy()
-		if surface, err = resolveProxySurface(allowTools, opts); err != nil {
+		if surface, err = resolveProxySurface(name, allowTools, opts); err != nil {
 			_ = proxy.Close()
 			return nil, err
 		}
@@ -551,10 +560,10 @@ type proxySurface struct {
 
 // resolveProxySurface checks every control against the served allowlist and
 // mints the info tool and the stubs.
-func resolveProxySurface(allowTools []string, opts ProxyOptions) (proxySurface, error) {
+func resolveProxySurface(name string, allowTools []string, opts ProxyOptions) (proxySurface, error) {
 	var out proxySurface
 	declared := declaredTools(allowTools)
-	info, err := serverInfoTool(opts.ServerInfo, declared)
+	info, err := serverInfoTool(opts.ServerInfo, name, declared)
 	if err != nil {
 		return out, err
 	}

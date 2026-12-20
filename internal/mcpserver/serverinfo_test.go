@@ -161,3 +161,30 @@ func contains(haystack []string, needle string) bool {
 	}
 	return false
 }
+
+// Two servers must not describe their info tool identically, or a router
+// cannot tell which one a version question is about (COI-1993).
+func TestServerInfoNamesItsServer(t *testing.T) {
+	for _, name := range []string{"trello", "honeycomb"} {
+		s, err := New(name, name+".mcp.kdl", []byte(roundTripSpec("http://127.0.0.1:1")))
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		ts := httptest.NewServer(s.Handler())
+		t.Cleanup(ts.Close)
+
+		resp := postToServer(t, ts.Client(), ts.URL+"/mcp", "", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+		for _, tool := range toolList(t, decodeRPCResponse(t, resp)) {
+			if tool["name"] != defaultServerInfoTool {
+				continue
+			}
+			description, _ := tool["description"].(string)
+			if !strings.Contains(description, "version the "+name+" MCP server") {
+				t.Errorf("description = %q, want it to name %s", description, name)
+			}
+		}
+		if got := s.serverInfoPayload()["version"]; got != Version {
+			t.Errorf("payload version = %v, want %q", got, Version)
+		}
+	}
+}

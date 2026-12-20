@@ -31,4 +31,4 @@ gh workflow run release.yml --repo coilyco/mcp-beaver --ref main -f bump=major
 
 A dispatch always publishes whatever the classifier says, so it is also the retry path after a run that failed post-tagging (pass an explicit `tag` to retry an existing one, and dispatch with `--ref` set to it, because GoReleaser releases only the commit its tag points at). While a `.release-major` file exists, a push validates and stops so a minor cannot take the next number, and a dispatch ignores the hold. Delete the file once the major is out.
 
-**The version stamp.** `internal/mcpserver.Version` is `dev` except in release builds, which stamp the tag with `-X`. One target feeds `mcp-beaver version` and the `serverInfo` version in every handshake, so they cannot disagree.
+**The version stamp.** `internal/mcpserver.Version` is `dev` except where a build stamps it with `-X`: the tag in a release, the source sha in the image. One target feeds `mcp-beaver version` and the `serverInfo` version in every handshake, so they cannot disagree.

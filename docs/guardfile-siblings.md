@@ -12,6 +12,8 @@ Top-level nodes beside `wrap`, outside the frozen inline grammar `opcore.ParseIn
 
 **OAuth2 clients.** `oauth2-client "<name>" { token-url ...; client-id ...; client-secret <provider> "<address>" }` declares a `client_credentials` client, and `value oauth2 "<name>"` presents its token, the one value this runtime mints rather than reads ([oauth2.md](oauth2.md)).
 
-**Server info.** One read-only tool reporting the server's identity, mode, and tool inventory. It reaches no upstream and restores the liveness probe that 2026-07-28 removed with `ping`. It is on by default, because every field is already reachable through `initialize` and the list methods, and a probe present on only some servers lets an agent read no meaning from its absence. `server-info name="status"` renames it and `server-info disabled` removes it. It counts itself, so `lint` and `tools/list` agree.
+**Server info.** One read-only tool reporting the server's identity, mode, and tool inventory. It reaches no upstream and restores the liveness probe that 2026-07-28 removed with `ping`. It is on by default, because every field is already reachable through `initialize` and the list methods, and a probe present on only some servers lets an agent read no meaning from its absence. `server-info name="status"` renames it and `server-info disabled` removes it. It counts itself, so `lint` and `tools/list` agree. It names its server and reports the build version.
+
+**Read-only.** `read-only "<tool>" reason="..."` marks a POST that changes no state `readOnlyHint: true`, which the method alone cannot say. A destructive or already read-only grant is refused.
 
 **Unknown siblings.** A top-level node nothing reads fails `New`, so `lint` and `serve`, naming it and the known ones, across the whole `inherit` chain. A misspelled control such as `reject-emtpy` would otherwise guard nothing while the file read as guarded. `description` is allowed because umbra owns it.

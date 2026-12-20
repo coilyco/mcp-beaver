@@ -1,8 +1,7 @@
 package mcpserver
 
-// Version is the release this binary was built from, stamped by the release
-// build with -X. It is "dev" in every other build, which is the honest answer
-// for a binary that no release produced.
+// Version is what this binary was built from, stamped with -X: the tag in a
+// release build, the source sha in the image, "dev" anywhere else.
 //
 // One stamp target for the whole runtime: the `version` command prints it and
 // every MCP handshake advertises it, so a host reading serverInfo and an

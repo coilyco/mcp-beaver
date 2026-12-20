@@ -25,6 +25,7 @@ var restSiblings = map[string]bool{
 	"pin":                         true,
 	"prompt":                      true,
 	"rate-limit":                  true,
+	"read-only":                   true,
 	"reject-empty":                true,
 	"reject-empty-argument":       true,
 	"resource":                    true,

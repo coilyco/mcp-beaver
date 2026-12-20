@@ -32,8 +32,16 @@ export DOCKER_CONFIG="${docker_config}"
 printf '%s' "${GITHUB_TOKEN}" \
   | docker login "${registry}" --username "${GITHUB_ACTOR:-coilyco-ops}" --password-stdin
 
+impact="$(bash scripts/image-impact.sh "${registry}/${image_name}" "${sha}")"
+if [ "${impact}" != "true" ]; then
+  echo "==> no runtime input changed since the last published image, not publishing"
+  echo "published=false" >>"${GITHUB_OUTPUT:-/dev/null}"
+  exit 0
+fi
+
 echo "==> building ${image}"
 docker build --pull \
+  --build-arg VERSION="${sha}" \
   --label "org.opencontainers.image.source=https://github.com/coilyco/mcp-beaver" \
   -t "${image}" .
 
@@ -43,3 +51,4 @@ docker push "${image}"
 
 docker manifest inspect "${image}" >/dev/null
 echo "verified immutable manifest ${image}"
+echo "published=true" >>"${GITHUB_OUTPUT:-/dev/null}"

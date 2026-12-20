@@ -191,6 +191,7 @@ var toolScopedSiblings = map[string]bool{
 	"ignore-undeclared-arguments": true,
 	"pin":                         true,
 	"extract":                     true,
+	"read-only":                   true,
 }
 
 // inheritedToolControls names every tool an ANCESTOR states a control on. It
