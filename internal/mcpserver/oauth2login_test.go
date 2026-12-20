@@ -160,7 +160,12 @@ func TestAuthorizationCodeSignInAndRotation(t *testing.T) {
 	name := fmt.Sprintf("acct%d", time.Now().UnixNano())
 	ts := serveLogin(t, loginSpec(f, name, `store redis literal "`+store+`"`))
 
-	first := offeredLink(t, f, callThings(t, ts))
+	refused := callThings(t, ts)
+	// examples/widgets/sign-in.html anchors on exactly this opening.
+	if want := "no value source resolved: oauth2 " + name + ": not signed in. A person opens "; !strings.HasPrefix(refused, want) {
+		t.Fatalf("refusal no longer opens with %q: %s", want, refused)
+	}
+	first := offeredLink(t, f, refused)
 	second := offeredLink(t, f, callThings(t, ts))
 	// offeredLink left the issuer holding the second challenge.
 	if got := callback(t, ts, name+".forged", "good-code"); got != http.StatusBadRequest {

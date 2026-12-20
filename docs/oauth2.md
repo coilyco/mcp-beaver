@@ -28,7 +28,7 @@ wrap ward mcp things { base-url "https://api.vendor.example/v1"; auth bearer { v
 
 `grant "authorization_code"`, `serve` only, adds `authorize-url`, `redirect-url` (ending `/oauth/callback`) and `store redis env "<NAME>"`. See `examples/spotify-login.mcp.kdl`.
 
-- With nobody signed in, a call refuses with a one-time URL (PKCE, 10 minutes).
+- With nobody signed in, a call refuses with a one-time URL (PKCE, 10 minutes). The example's `app` node turns it into a button in MCP Apps hosts.
 - Tokens live in Redis in plain text, so use one nothing else reads. Rotations are written back.
 - **One account per deployment.** The first sign-in owns it, so keep `/mcp` and the callback behind your own authentication.
 - To change accounts, delete `mcp-beaver:oauth2:<server>:<name>:token`.

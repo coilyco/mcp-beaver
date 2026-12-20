@@ -1,0 +1,133 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sign in</title>
+<!--
+  The widget half of examples/spotify-login.mcp.kdl: a refused call becomes a
+  button, and the widget retries the tool until the person has signed in.
+  It holds no token and no secret, only the one-time URL the refusal named.
+  Method names are from ext-apps specification/2026-01-26.
+-->
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 16px; }
+  button { font: inherit; padding: 8px 14px; }
+  pre, #link { white-space: pre-wrap; word-break: break-all; }
+</style>
+<p id="status">Waiting for a tool result.</p>
+<button id="connect" hidden>Sign in</button>
+<p id="link" hidden></p>
+<pre id="data"></pre>
+<script>
+  // The tool to retry. It is the one this widget is linked to.
+  const TOOL = "get_currently_playing";
+  // Anchored at the start: an upstream error body can carry any words it likes,
+  // and it must not be able to draw a sign-in button.
+  const REFUSAL = /^no value source resolved: oauth2 [\w.-]+: not signed in\. A person opens (https:\/\/\S+|http:\/\/127\.0\.0\.1\S+) in a browser/;
+  const POLL_MS = 5000;
+  const GIVE_UP_MS = 10 * 60 * 1000;
+
+  let port = null;
+  let nextId = 1;
+  const waiting = new Map();
+  let args = {};
+  let url = null;
+  let timer = null;
+
+  const el = (id) => document.getElementById(id);
+
+  function send(message) {
+    const envelope = { jsonrpc: "2.0", ...message };
+    if (port) port.postMessage(envelope);
+    else window.parent.postMessage(envelope, "*");
+  }
+
+  function request(method, params, onReply) {
+    const id = nextId++;
+    waiting.set(id, onReply);
+    send({ id, method, params });
+  }
+
+  function textOf(result) {
+    const first = result && result.content && result.content[0];
+    return (first && first.text) || "";
+  }
+
+  function signInURL(result) {
+    const found = result && result.isError && REFUSAL.exec(textOf(result));
+    return found ? found[1] : null;
+  }
+
+  function stopPolling() {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  }
+
+  function show(result) {
+    stopPolling();
+    el("connect").hidden = true;
+    el("link").hidden = true;
+    el("status").textContent = result.isError ? "The call failed." : "Connected.";
+    el("data").textContent = textOf(result);
+  }
+
+  function offer(found) {
+    url = found;
+    el("status").textContent = "This server is not signed in.";
+    el("connect").hidden = false;
+  }
+
+  function poll(until) {
+    if (Date.now() > until) {
+      el("status").textContent = "The sign-in link expired. Run the tool again.";
+      el("connect").hidden = true;
+      el("link").hidden = true;
+      return;
+    }
+    timer = setTimeout(() => {
+      request("tools/call", { name: TOOL, arguments: args }, (reply) => {
+        if (!timer) return;
+        if (!reply.result || signInURL(reply.result)) poll(until);
+        else show(reply.result);
+      });
+    }, POLL_MS);
+  }
+
+  // A host without ui/open-link may stay silent, so the link is always shown too.
+  el("connect").addEventListener("click", () => {
+    el("status").textContent = "Finish signing in, then come back here.";
+    el("link").textContent = "If no page opened, open this yourself: " + url;
+    el("link").hidden = false;
+    request("ui/open-link", { url }, (reply) => {
+      if (reply.error || (reply.result && reply.result.isError)) {
+        el("status").textContent = "The host would not open the page. Copy the link below.";
+      }
+    });
+    stopPolling();
+    poll(Date.now() + GIVE_UP_MS);
+  });
+
+  window.addEventListener("message", (event) => {
+    if (event.ports && event.ports.length > 0) port = event.ports[0];
+    const message = event.data;
+    if (!message || message.jsonrpc !== "2.0") return;
+    if (message.method === "ui/notifications/tool-input") args = (message.params && message.params.arguments) || {};
+    if (message.method === "ui/notifications/tool-result") {
+      const result = message.params || {};
+      const found = signInURL(result);
+      if (found) offer(found);
+      else show(result);
+      return;
+    }
+    const onReply = waiting.get(message.id);
+    if (!message.method && onReply) {
+      waiting.delete(message.id);
+      onReply(message);
+    }
+  });
+
+  request(
+    "ui/initialize",
+    { appInfo: { name: "Sign in", version: "1.0.0" }, appCapabilities: {}, protocolVersion: "2026-01-26" },
+    () => send({ method: "ui/notifications/initialized" }),
+  );
+</script>

@@ -23,6 +23,11 @@ instructions {
     text "Spotify: read what the signed-in account is playing."
 }
 
+// A refused call renders as a sign-in button in hosts that support MCP Apps.
+app "sign-in" uri="ui://sign-in/mcp-app.html" file="widgets/sign-in.html" prefers-border=#true {
+    tool "get_currently_playing"
+}
+
 wrap ward mcp spotify-login {
     base-url "https://api.spotify.com/v1"
 
