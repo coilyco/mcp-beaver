@@ -25,7 +25,7 @@ func runFlatten(out io.Writer, argv []string) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return fmt.Errorf("flatten needs exactly one spec path, e.g. `flatten services/forgejo-mcp/forgejo.mcp.kdl`")
+		return fmt.Errorf("flatten needs exactly one spec path, e.g. `flatten services/example-mcp/example.mcp.kdl`")
 	}
 	if *check && *dst == "" {
 		return fmt.Errorf("flatten --check needs -o naming the committed artifact to compare against")

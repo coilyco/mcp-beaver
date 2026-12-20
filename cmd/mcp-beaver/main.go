@@ -264,7 +264,7 @@ func runLintTo(out, warn io.Writer, argv []string) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return fmt.Errorf("lint needs exactly one spec path, e.g. `lint /spec/forgejo.mcp.kdl`")
+		return fmt.Errorf("lint needs exactly one spec path, e.g. `lint /spec/example.mcp.kdl`")
 	}
 	specPath := fs.Arg(0)
 	src, err := os.ReadFile(specPath) //nolint:gosec // operator-supplied trusted policy path
@@ -427,7 +427,7 @@ func runServe(ctx context.Context, argv []string) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return fmt.Errorf("serve needs exactly one spec path, e.g. `serve /spec/forgejo.mcp.kdl --http :8080`")
+		return fmt.Errorf("serve needs exactly one spec path, e.g. `serve /spec/example.mcp.kdl --http :8080`")
 	}
 	specPath := fs.Arg(0)
 	name := serverName(specPath)
