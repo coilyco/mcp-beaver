@@ -1,0 +1,33 @@
+// google-calendar.mcp.kdl - OAuth2 with a refresh token consented once in a
+// browser. The runtime mints and renews the access token (docs/oauth2.md).
+//
+// Live, 2026-12-20, with fake values: Google's token endpoint refused the client,
+// and no calendar request was sent. Getting a real refresh token is a person's step.
+
+rate-limit "1/1s"
+
+oauth2-client "google" {
+    token-url "https://oauth2.googleapis.com/token"
+    client-id env "GOOGLE_CLIENT_ID"
+    client-secret env "GOOGLE_CLIENT_SECRET"
+    grant "refresh_token"
+    refresh-token env "GOOGLE_REFRESH_TOKEN"
+    auth-style "post"
+}
+
+instructions {
+    text "Google Calendar: list the calendars this account can see."
+}
+
+wrap ward mcp google-calendar {
+    base-url "https://www.googleapis.com/calendar/v3"
+
+    auth bearer {
+        value oauth2 "google"
+    }
+
+    can list calendars {
+        path "/users/me/calendarList"
+        describe "Calendars on the signed-in account."
+    }
+}

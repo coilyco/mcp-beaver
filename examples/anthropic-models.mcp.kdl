@@ -1,0 +1,26 @@
+// anthropic-models.mcp.kdl - a key in a non-Bearer header, beside a required
+// constant header. `header` pins the second so no caller can change it.
+//
+// Live, 2026-12-20, with a fake key: the API answered 401 authentication_error.
+
+rate-limit "1/1s"
+
+instructions {
+    text "Anthropic API: list the models this key can use."
+}
+
+wrap ward mcp anthropic {
+    base-url "https://api.anthropic.com/v1"
+
+    auth header-token {
+        header "x-api-key"
+        value env "ANTHROPIC_API_KEY"
+    }
+
+    header "anthropic-version" "2023-06-01"
+
+    can list models {
+        path "/models"
+        describe "Models available to this key."
+    }
+}
