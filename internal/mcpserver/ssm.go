@@ -58,14 +58,6 @@ func newSSMServer(name, specPath string, policy ssmPolicy, client ssmGetter) (*S
 			OutputSchema: ssmOutputSchema,
 			Annotations:  readOnlyOpenWorldAnnotations(),
 		},
-		{
-			Name:         "get_forgejo_read_token",
-			Title:        "Get Forgejo read token",
-			Description:  "Use this when the user wants to get the guardfile's fixed Forgejo read token parameter.",
-			InputSchema:  json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
-			OutputSchema: ssmOutputSchema,
-			Annotations:  readOnlyOpenWorldAnnotations(),
-		},
 	}
 	instrumentation, err := newInstrumentation("ssm", tools)
 	if err != nil {
@@ -81,10 +73,7 @@ func newSSMServer(name, specPath string, policy ssmPolicy, client ssmGetter) (*S
 		telemetry:      instrumentation,
 		requestTimeout: DefaultRequestTimeout,
 	}
-	parameterHandler := ssmToolHandler(client, policy, true)
-	tokenHandler := ssmToolHandler(client, policy, false)
-	s.registerTool(tools[0], parameterHandler)
-	s.registerTool(tools[1], tokenHandler)
+	s.registerTool(tools[0], ssmToolHandler(client, policy))
 	s.installMiddleware()
 	return s, nil
 }
@@ -100,22 +89,19 @@ func readOnlyOpenWorldAnnotations() *mcp.ToolAnnotations {
 	}
 }
 
-func ssmToolHandler(client ssmGetter, policy ssmPolicy, callerNamesParameter bool) mcp.ToolHandler {
+func ssmToolHandler(client ssmGetter, policy ssmPolicy) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		name := policy.Parameter
-		if callerNamesParameter {
-			var args struct {
-				Name string `json:"name"`
-			}
-			if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
-				return toolError(fmt.Errorf("invalid tool arguments: %w", err)), nil
-			}
-			if args.Name != policy.Parameter {
-				recordRefusal(ctx, req.Params.Name, "outside-policy")
-				return toolError(fmt.Errorf("mcp-beaver: parameter %q is outside the guardfile policy", args.Name)), nil
-			}
-			name = args.Name
+		var args struct {
+			Name string `json:"name"`
 		}
+		if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
+			return toolError(fmt.Errorf("invalid tool arguments: %w", err)), nil
+		}
+		if args.Name != policy.Parameter {
+			recordRefusal(ctx, req.Params.Name, "outside-policy")
+			return toolError(fmt.Errorf("mcp-beaver: parameter %q is outside the guardfile policy", args.Name)), nil
+		}
+		name := args.Name
 		out, err := client.GetParameter(ctx, &ssm.GetParameterInput{
 			Name:           aws.String(name),
 			WithDecryption: aws.Bool(true),
@@ -182,7 +168,7 @@ func parseSSMPolicy(src []byte) (ssmPolicy, error) {
 				return ssmPolicy{}, fmt.Errorf("mcp-beaver: SSM `can` needs verb and resource")
 			}
 			key := grant[0].String() + " " + grant[1].String()
-			if key != "get parameter" && key != "get forgejo-read-token" {
+			if key != "get parameter" {
 				return ssmPolicy{}, fmt.Errorf("mcp-beaver: unsupported SSM grant %q", key)
 			}
 			seenGrants[key] = true
@@ -193,8 +179,8 @@ func parseSSMPolicy(src []byte) (ssmPolicy, error) {
 	if policy.Parameter == "" {
 		return ssmPolicy{}, fmt.Errorf("mcp-beaver: SSM policy needs an exact `parameter` path")
 	}
-	if !seenGrants["get parameter"] || !seenGrants["get forgejo-read-token"] || len(seenGrants) != 2 {
-		return ssmPolicy{}, fmt.Errorf("mcp-beaver: SSM policy must grant exactly both read tools")
+	if !seenGrants["get parameter"] {
+		return ssmPolicy{}, fmt.Errorf("mcp-beaver: SSM policy must grant `get parameter`")
 	}
 	return policy, nil
 }
