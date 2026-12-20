@@ -17,6 +17,8 @@ var serverInfoInputSchema = json.RawMessage(`{
 	"additionalProperties":false
 }`)
 
+// Left open on purpose: clients cache this schema across a roll, so a closed one
+// makes them reject the next field added.
 var serverInfoOutputSchema = json.RawMessage(`{
 	"type":"object",
 	"properties":{
@@ -30,8 +32,7 @@ var serverInfoOutputSchema = json.RawMessage(`{
 		"resourceCount":{"type":"integer"},
 		"promptCount":{"type":"integer"}
 	},
-	"required":["status","server","mode","toolCount","tools"],
-	"additionalProperties":false
+	"required":["status","server","mode","toolCount","tools"]
 }`)
 
 // serverInfoDisabledArg is the one accepted `server-info` argument, the

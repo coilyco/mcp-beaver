@@ -35,6 +35,17 @@ func TestServerInfoMintedByDefault(t *testing.T) {
 	}
 }
 
+// A client holding an older copy of this schema must accept a newer payload.
+func TestServerInfoOutputSchemaStaysOpen(t *testing.T) {
+	var schema map[string]any
+	if err := json.Unmarshal(serverInfoOutputSchema, &schema); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if closed, ok := schema["additionalProperties"]; ok {
+		t.Fatalf("additionalProperties = %v, want the output object left open", closed)
+	}
+}
+
 // The opt-out is the escape hatch that keeps the default honest: a deployment
 // that genuinely wants the tool gone can still say so.
 func TestServerInfoOptOut(t *testing.T) {
