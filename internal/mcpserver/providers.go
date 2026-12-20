@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/coilyco/umbra/http/guardfile"
+	"github.com/coilyco/umbra/http/opcore"
 	"github.com/coilyco/umbra/pkg/tokenmint"
 	"github.com/coilyco/umbra/pkg/valuesource"
 
@@ -102,6 +104,34 @@ func (p ProviderSet) checkSource(provider, address string) error {
 		}
 	}
 	return fmt.Errorf("names oauth2 client %q, which no `oauth2-client` declares (declared: %s; fail-closed)", address, strings.Join(p.names, " | "))
+}
+
+// checkMinted refuses an `oauth2` address no `oauth2-client` declares, in every
+// chain the runtime reads. Other providers stay a runtime lookup, since a chain
+// may fall back past one that cannot answer.
+func (p ProviderSet) checkMinted(cfg opcore.RuntimeConfig) error {
+	type read struct {
+		where string
+		chain guardfile.ValueChain
+	}
+	reads := []read{
+		{"auth", cfg.Auth.Value}, {"base-url", cfg.BaseURLValue},
+		{"database", cfg.Database.DSN}, {"mcp", cfg.MCP.URLValue},
+	}
+	for _, param := range cfg.Auth.Params {
+		reads = append(reads, read{"auth param " + param.Name, param.Value})
+	}
+	for _, r := range reads {
+		for _, source := range r.chain {
+			if source.Provider != oauth2Provider {
+				continue
+			}
+			if err := p.checkSource(source.Provider, source.Address); err != nil {
+				return fmt.Errorf("mcp-beaver: `%s` %w", r.where, err)
+			}
+		}
+	}
+	return nil
 }
 
 // providerNames lists what a value source may name, for a fail-closed error

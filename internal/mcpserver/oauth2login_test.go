@@ -236,7 +236,10 @@ func TestAuthorizationCodeBuildErrors(t *testing.T) {
 		"`redirect-url`":      strings.Replace(good, "/oauth/callback", "/done", 1),
 		"https `token-url`":   strings.Replace(good, `token-url "`+f.URL, `token-url "http://vendor.example`, 1),
 		"duplicate":           `oauth2-client "acct" { token-url "https://v.example/t"; client-id "a"; client-secret env "X" }` + "\n" + good,
-		"unknown child":       strings.Replace(good, "scope ", "refresh-token env ", 1),
+		"names oauth2 client": strings.Replace(good, `value oauth2 "acct"`, `value oauth2 "typo"`, 1),
+		"`auth param key`": strings.Replace(good, `auth bearer { value oauth2 "acct" }`,
+			"auth query-param {\n        param \"key\" {\n            value {\n                env \"UNSET\"\n                oauth2 \"typo\"\n            }\n        }\n    }", 1),
+		"unknown child": strings.Replace(good, "scope ", "refresh-token env ", 1),
 	} {
 		if _, err := New("test", "test.mcp.kdl", []byte(spec)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want error containing %q, got %v", want, err)
