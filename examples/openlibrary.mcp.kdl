@@ -1,0 +1,35 @@
+// openlibrary.mcp.kdl - the simplest real read: public, no credential, and a
+// long-stable API, so it is the one example safe to check live on a schedule.
+//
+// `pin` holds `fields` server-side, so a caller cannot widen the answer.
+// Live, 2026-12-20: search_book and get_author both answered.
+
+rate-limit "1/1s"
+
+instructions {
+    text "Open Library: find a book's title, authors, and first publication year, or read one author record."
+}
+
+pin "search_book" {
+    query "fields" literal "key,title,author_name,author_key,first_publish_year"
+}
+
+wrap ward mcp openlibrary {
+    base-url "https://openlibrary.org"
+
+    auth none
+
+    can search book {
+        path "/search.json"
+        describe "Search books. Returns keys, titles, authors, and first publication year."
+        query {
+            field "q" type="string" required=#true
+            field "limit" type="integer" minimum=1 maximum=5 required=#true
+        }
+    }
+
+    can get author {
+        path "/authors/{key}.json"
+        describe "One author record, by an `author_key` from search_book."
+    }
+}

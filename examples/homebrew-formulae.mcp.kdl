@@ -1,0 +1,23 @@
+// homebrew-formulae.mcp.kdl - `cache` against a real API. The TTL is the
+// upstream's own `cache-control: max-age=600`, so a hit is never staler than a CDN's.
+//
+// Live, 2026-12-20: get_formula jq answered, and a repeat was served from cache.
+
+rate-limit "1/1s"
+
+cache "get_formula" ttl="10m"
+
+instructions {
+    text "Homebrew's public formula index: one formula's version, dependencies, and description."
+}
+
+wrap ward mcp homebrew {
+    base-url "https://formulae.brew.sh/api"
+
+    auth none
+
+    can get formula {
+        path "/formula/{name}.json"
+        describe "One formula by exact name, such as `jq`."
+    }
+}
