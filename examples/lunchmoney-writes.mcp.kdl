@@ -1,0 +1,40 @@
+// lunchmoney-writes.mcp.kdl - `confirm` on a write that changes a real budget.
+//
+// Guard off: the first call POSTs at once. Guard on: it returns an elicitation,
+// and the POST happens only on a retry that accepts.
+//
+// `raw=true` because v1 cannot type an array of objects, so rows pass unchecked.
+// Run against a local stub, not Lunch Money: decline sent nothing, accept one POST.
+
+rate-limit "1/1s"
+
+confirm "create_transaction" message="This writes to your Lunch Money budget. Continue?"
+
+instructions {
+    text "Lunch Money: read transactions for a date range, or add new ones after the person confirms."
+}
+
+wrap ward mcp lunchmoney {
+    base-url "https://api.lunchmoney.dev/v1"
+
+    auth bearer {
+        value env "LUNCHMONEY_TOKEN"
+    }
+
+    can list transactions {
+        path "/transactions"
+        describe "Transactions between two dates, both YYYY-MM-DD."
+        query {
+            field "start_date" type="string" required=#true
+            field "end_date" type="string" required=#true
+        }
+    }
+
+    can create transaction {
+        path "/transactions"
+        describe "Add transactions. Each needs `date` (YYYY-MM-DD) and `amount`, and may carry `payee` and `notes`."
+        body {
+            array "transactions" raw=true required=#true
+        }
+    }
+}

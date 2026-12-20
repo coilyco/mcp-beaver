@@ -1,0 +1,39 @@
+// discord-read-only.mcp.kdl - `withhold` on a verb left out on purpose: posting
+// into other people's conversation.
+//
+// Guard off: with no node, `create_message` is simply absent, and an agent
+// cannot tell policy from a gap. Guard on: it is listed, says why, names the
+// read to use, and reaches no upstream.
+//
+// `withhold` removes a whole verb. It cannot redact response fields, so message
+// content and authors reach the caller as Discord sends them.
+// Run against a local stub, not Discord.
+
+rate-limit "1/1s"
+
+withhold "create_message" {
+    reason "This surface reads a community's messages and never speaks in it."
+    alternative "list_messages"
+}
+
+instructions {
+    text "Discord: read recent messages in one channel. Posting is withheld."
+}
+
+wrap ward mcp discord {
+    base-url "https://discord.com/api/v10"
+
+    // DISCORD_BOT_TOKEN holds the whole header value, `Bot <token>`.
+    auth header-token {
+        header "Authorization"
+        value env "DISCORD_BOT_TOKEN"
+    }
+
+    can list messages {
+        path "/channels/{channel_id}/messages"
+        describe "Recent messages in one channel, newest first."
+        query {
+            field "limit" type="integer" minimum=1 maximum=50 required=#true
+        }
+    }
+}
