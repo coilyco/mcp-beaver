@@ -10,7 +10,7 @@
 
 One [`Dockerfile`](../Dockerfile) builds the generic distroless nonroot runtime. The spec is mounted or COPYed in and named on the command line, so one binary drives every `.mcp.kdl`. The image is `ghcr.io/coilyco/mcp-beaver:<full-source-sha>`, single-architecture, published on every `main` push. Once pushed, the job sends deploy a `mcp-beaver-published` dispatch, and deploy's `mcp-beaver-bump` moves every release's pin to it through a pull request it merges on green. Flux applies it.
 
-Examples: `forgejo-issues.mcp.kdl` (five guarded issue tools scoped to `coilyco-*` and `kai`), `skillsmp.mcp.kdl`, and the upstream and sidecar guardfiles.
+Examples: `github-issues.mcp.kdl` (five guarded issue tools scoped to the `coilyco` and `coilysiren` owners), `skillsmp.mcp.kdl`, and the upstream and sidecar guardfiles.
 
 **Not yet built.** `action` composition, one tool chaining ops, waits on opcore exposing a composed chain. Tool-name disambiguation is open, since `verb_resource` is lossy when a resource has its own separator and unprefixed across mounted servers.
 

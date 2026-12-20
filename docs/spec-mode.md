@@ -12,10 +12,10 @@ A `.mcp.kdl` reaches its operations two ways. Both end at the same `opcore.Descr
 The inline grammar makes every consumer restate the upstream API. Two guardfiles against one service drift into two vocabularies for the same endpoints, and no tool can say whether one surface is weaker than the other. Resolving both against the same document makes them diffable (`coilyco-flight-deck/agentic-os#1365`).
 
 ```kdl
-wrap ward mcp forgejo {
-    spec forgejo.swagger.v1.json.gz
-    base-url "https://forgejo.coilysiren.me/api/v1"
-    auth header-token { header Authorization; prefix "token "; value env "FORGEJO_TOKEN" }
+wrap ward mcp example {
+    spec example.openapi.json.gz
+    base-url "https://api.example.com/v1"
+    auth header-token { header Authorization; prefix "token "; value env "EXAMPLE_TOKEN" }
     can get repo          // resolves to GET /repos/{owner}/{repo}
     can list issue        // resolves to GET /repos/{owner}/{repo}/issues
 }
@@ -28,10 +28,10 @@ The document is a **sibling** of the guardfile, named by file and never by path.
 The chart's volume already lists the API document, so it lands beside the guardfile with no chart change:
 
 ```sh
-helm upgrade --install forgejo-mcp mcp-beaver \
-  --set-file spec=forgejo.flat.mcp.kdl \
-  --set-file apiDocument=forgejo.swagger.v1.json.gz \
-  --set apiDocumentName=forgejo.swagger.v1.json.gz
+helm upgrade --install example-mcp mcp-beaver \
+  --set-file spec=example.flat.mcp.kdl \
+  --set-file apiDocument=example.openapi.json.gz \
+  --set apiDocumentName=example.openapi.json.gz
 ```
 
 `apiDocumentName` must be spelled exactly as the `spec` node spells it, because the runtime resolves the sibling by that name. It rides in `binaryData`, since a gzipped document is not valid UTF-8. A document without a name fails the render. The chart parses neither file.

@@ -14,7 +14,7 @@ import (
 )
 
 // maxSpecBytes bounds a decompressed spec, so a crafted archive cannot exhaust
-// memory before the parser sees it. Forgejo's pruned Swagger is under 200 KiB.
+// memory before the parser sees it. a pruned API document is under 200 KiB.
 const maxSpecBytes = 16 << 20
 
 // parseSource resolves one guardfile into descriptors. `inherit` flattens

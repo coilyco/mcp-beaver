@@ -15,8 +15,8 @@ can get issue {
 
 That grant is the tool `get_issue`, the endpoint `POST /api/get_issue`, and an
 input schema of `owner`, `repo`, and `index` that umbra derives from the path
-itself. Five grants like it are the entire Forgejo server in
-[`examples/forgejo-issues.mcp.kdl`](examples/forgejo-issues.mcp.kdl), which you
+itself. Five grants like it are the entire GitHub issues server in
+[`examples/github-issues.mcp.kdl`](examples/github-issues.mcp.kdl), which you
 can read end to end in a minute.
 
 One file, four surfaces:
@@ -44,8 +44,8 @@ verification: [docs/release.md](docs/release.md).
 ## Quickstart
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/coilyco/mcp-beaver/main/examples/forgejo-issues.mcp.kdl
-FORGEJO_TOKEN=... mcp-beaver serve forgejo-issues.mcp.kdl --http :8080
+curl -fsSLO https://raw.githubusercontent.com/coilyco/mcp-beaver/main/examples/github-issues.mcp.kdl
+GITHUB_TOKEN=... mcp-beaver serve github-issues.mcp.kdl --http :8080
 
 curl -s -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' localhost:8080/mcp
@@ -105,7 +105,7 @@ OAuth upstream holds nothing until one is fetched. See
 ## The surface is exactly the grants
 
 You declare the operations an agent may reach, down to the leaf, and the served
-surface is those grants. The Forgejo example writes five, so the agent gets five
+surface is those grants. The GitHub example writes five, so the agent gets five
 tools, and `restrict owner matches "coilyco-*"` bounds every path among them.
 Auditing that server means reading one file of 85 lines, most of which is
 comment.

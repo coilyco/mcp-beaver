@@ -21,7 +21,7 @@ const maxInstructionsLen = 500
 // sibling of `wrap`:
 //
 //	instructions {
-//	    text "Issues, pull requests and repository metadata on the Coilyco Forgejo."
+//	    text "Issues, pull requests and repository metadata on GitHub."
 //	    text "Reach for it to read or file tracker work."
 //	}
 //

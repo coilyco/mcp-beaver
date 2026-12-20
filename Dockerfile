@@ -26,4 +26,4 @@ COPY --from=build /out/redis-mcp /usr/local/bin/redis-mcp
 COPY examples /spec/examples
 EXPOSE 8080
 ENTRYPOINT ["mcp-beaver"]
-CMD ["serve", "/spec/examples/forgejo-issues.mcp.kdl", "--http", ":8080"]
+CMD ["serve", "/spec/examples/github-issues.mcp.kdl", "--http", ":8080"]
