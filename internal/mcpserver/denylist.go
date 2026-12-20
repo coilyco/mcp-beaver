@@ -212,7 +212,7 @@ func denyRefusal(d ToolDeny) string {
 // heldRefusal is what a caller gets for a destructive tool the upstream added
 // after this server started.
 func heldRefusal(tool string) string {
-	return fmt.Sprintf("tool %q is withheld: the upstream added it after this server started and marks it destructiveHint. A guardfile must name it with `accept` or `deny` before it is served, and nothing was sent upstream", tool)
+	return fmt.Sprintf("tool %q is withheld: the upstream marks it destructiveHint and nothing has reviewed it. A guardfile must name it with `accept` or `deny` before it is served, and nothing was sent upstream", tool)
 }
 
 func destructive(tool *mcp.Tool) bool {

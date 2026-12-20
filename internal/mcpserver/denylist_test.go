@@ -123,6 +123,32 @@ func TestProxyFullSetRefusesADenyListThatLeavesNothing(t *testing.T) {
 	}
 }
 
+func TestFullSetHoldsADestructiveToolListedAtStartup(t *testing.T) {
+	upstream := mcp.NewServer(&mcp.Implementation{Name: "up", Version: "0.1.0"}, nil)
+	find, findHandler := readOnlyTool("find", `{"type":"object","properties":{}}`, "found")
+	mcp.AddTool(upstream, find, findHandler)
+	wipe, wipeHandler := destructiveTool("wipe")
+	mcp.AddTool(upstream, wipe, wipeHandler)
+	archive, archiveHandler := destructiveTool("archive")
+	mcp.AddTool(upstream, archive, archiveHandler)
+	upstreamTS := newUpstreamServer(t, upstream)
+	t.Cleanup(upstreamTS.Close)
+	policy := DenyPolicy{ServeAll: true, Accepts: []ToolAccept{{Tool: "archive", Reason: "Archive is undoable."}}}
+	s, err := NewProxyWithOptions(context.Background(), "proxy", "", upstreamTS.URL+"/mcp", nil, ProxyOptions{Policy: policy, HTTPClient: upstreamTS.Client()})
+	if err != nil {
+		t.Fatalf("NewProxyWithOptions: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	client := newFullSetClient(t, s)
+
+	if listed := client.listed(); strings.Contains(listed, `"wipe"`) || !strings.Contains(listed, `"archive"`) {
+		t.Fatalf("tools/list = %s, want the accepted tool and not the unreviewed one", listed)
+	}
+	if text, isErr := client.call("wipe", `{}`); !isErr || !strings.Contains(text, "is withheld") {
+		t.Fatalf("wipe = %q isError=%v, want the held refusal", text, isErr)
+	}
+}
+
 func newFullSetClient(t *testing.T, s *Server) *driftClient {
 	t.Helper()
 	ts := httptest.NewServer(s.Handler())
