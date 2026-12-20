@@ -101,3 +101,33 @@ func TestProxiedCallsKeepLongNumbers(t *testing.T) {
 		}
 	}
 }
+
+func TestFormBodiesKeepLongNumbers(t *testing.T) {
+	const spec = `wrap ward mcp test {
+    base-url "%URL%"
+    auth none
+    can create thing {
+        path "/things"
+        form-encoded arrays="indexed"
+        body {
+            field "id" type="integer"
+            array "ids" items="integer"
+        }
+    }
+}`
+	sent := make(chan string, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		sent <- r.Header.Get("Content-Type") + " " + string(body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer upstream.Close()
+	ts, sessionID := serveSpec(t, strings.Replace(spec, "%URL%", upstream.URL, 1))
+
+	callTool(t, ts, sessionID, "2", "create_thing", `{"id":`+longID+`,"ids":[`+longID+`,3000000000]}`)
+	want := "application/x-www-form-urlencoded id=" + longID + "&ids%5B0%5D=" + longID + "&ids%5B1%5D=3000000000"
+	if got := <-sent; got != want {
+		t.Errorf("upstream got %q, want %q", got, want)
+	}
+}

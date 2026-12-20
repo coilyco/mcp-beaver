@@ -1,0 +1,33 @@
+// steam-published-files.mcp.kdl - form-encoded POST: Steam's Web API takes
+// no JSON here, and indexes list keys.
+//
+// The body on the wire for two ids, recorded from a local listener:
+//   itemcount=2&publishedfileids%5B0%5D=160250458&publishedfileids%5B1%5D=104691717
+// which decodes to publishedfileids[0]=... and publishedfileids[1]=...
+// Live, 2026-12-20: both ids came back from api.steampowered.com, no key.
+
+read-only "get_file_details" reason="the POST only looks items up"
+
+instructions {
+    text "Look up Steam Workshop items by id. itemcount must equal the number of ids."
+}
+
+rate-limit "1/1s"
+
+wrap ward mcp steam-published-files {
+    base-url "https://api.steampowered.com"
+
+    // This one method of the Web API needs no key.
+    auth none
+
+    can get file_details {
+        method "POST"
+        path "/ISteamRemoteStorage/GetPublishedFileDetails/v1/"
+        describe "Title, size, tags and counts for Workshop items."
+        form-encoded arrays="indexed"
+        body {
+            field "itemcount" type="integer" required=#true
+            array "publishedfileids" items="string" required=#true
+        }
+    }
+}
