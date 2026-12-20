@@ -680,6 +680,9 @@ func withTelemetry(ctx context.Context, serviceName string, run func() error) (e
 	if err != nil {
 		return err
 	}
+	if runtime.SentryTraceErr != nil {
+		mcpserver.Log().Warn("Sentry tracing disabled", "error_type", fmt.Sprintf("%T", runtime.SentryTraceErr))
+	}
 	defer func() {
 		if shutdownErr := shutdownTelemetry(runtime, shutdownTimeout); shutdownErr != nil {
 			err = errors.Join(err, shutdownErr)

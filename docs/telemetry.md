@@ -2,14 +2,14 @@
 
 ## Structured logs
 
-Every server writes one JSON object per line to stderr through `log/slog`, which the node collector promotes with `level` mapped to OTel severity.
+Every server writes one JSON object per line to stderr through `log/slog`, with `level` mapped to OTel severity by the node collector.
 
 - **Startup** - mode, name, spec path, address, tool count, request timeout.
-- **Every tool call** - `tool`, `outcome`, `duration_ms`, and `trace_id` and `span_id` when a span is active. Applied at registration, so every kind of tool is covered.
+- **Every tool call** - `tool`, `outcome`, `duration_ms`, and `trace_id` and `span_id` when a span is active. Applied at registration, covering every kind of tool.
 - **Refusals** - `outcome=tool_error` at WARN with the reason, and a handler failure is `handler_error` at ERROR.
 - **Level** - `MCP_BEAVER_LOG_LEVEL` (`debug`, `info`, `warn`, `error`), default info.
 
-**Redaction.** A reason keeps each URL's scheme, host, and path and drops the query as `?<redacted>`, where `pin` writes. Reasons are cut at 512. A base-url path is a credential surface (Telegram's is `/bot<token>`), so the whole path is masked in the log and in the caller's error.
+**Redaction.** A reason keeps each URL's scheme, host, and path and drops the query as `?<redacted>`, where `pin` writes. Reasons are cut at 512. A base-url path can hold a token, so all of it is masked in the log and the caller's error.
 
 ## OpenTelemetry, opt-in
 
@@ -21,8 +21,12 @@ Standard `OTEL_*` variables configure it. With no exporter selector or OTLP endp
 - **Direct HTTP** - `POST /api/{tool-name}` gets HTTP server telemetry and one `execute_tool` child span. `/healthz` is excluded.
 - **Resource** - the server name is the default `service.name`, `host.name` is the lowercase hostname, and shutdown flushes in 5 s.
 
-**Never captured**: arguments, results, bodies, authorization headers, tokens, guardfile contents, spec paths, upstream URLs. Attributes stay bounded to methods, tools, transport, mode, and error classes. A refusal-reason log keeps the upstream host and path and drops the query.
+**Never captured**: arguments, results, bodies, authorization headers, tokens, guardfile contents, spec paths, upstream URLs. Attributes stay bounded to methods, tools, transport, mode, and error classes.
+
+## Traces to Sentry
+
+`SENTRY_DSN` also sends spans naming a tool to Sentry, never list or listen polling. `SENTRY_TRACES_SAMPLE_RATE` keeps a share (default `1`, `0` or a bad value is off), and the OTel disable switches apply.
 
 ## Crashes to Sentry
 
-With `SENTRY_DSN` set, `serve`, `serve-ssm`, `serve-s3`, and `serve-upstream` send **crashes**, tagged `server.name`: a failed start, a serve loop error, or an uncaught panic in `main` or a handler (re-raised after reporting, `http.ErrAbortHandler` excluded). A handler panic carries method, path, and credential-filtered headers, never the body, plus filtered info-and-above logs as breadcrumbs. The one handled error sent is an upstream schema change. Others stay in SigNoz. At most 20 events a minute are sent, and a bad DSN leaves reporting off.
+With `SENTRY_DSN` set, `serve`, `serve-ssm`, `serve-s3`, and `serve-upstream` send **crashes**, tagged `server.name`: a failed start, a serve loop error, or an uncaught panic in `main` or a handler (re-raised, `http.ErrAbortHandler` excluded). A handler panic carries method, path, credential-filtered headers, and filtered info-and-above logs, never the body. The one handled error sent is a schema change. Events are uncapped. A bad DSN means no reports.
