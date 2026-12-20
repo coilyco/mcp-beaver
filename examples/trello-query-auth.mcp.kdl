@@ -1,0 +1,24 @@
+// trello-query-auth.mcp.kdl - two credentials sent as query parameters.
+//
+// Live, 2026-12-20, with a fake key and token: Trello answered 401 "invalid key",
+// and neither value appeared in the reply or the log. No real account was read.
+
+rate-limit "1/1s"
+
+instructions {
+    text "Trello: read the signed-in member's boards."
+}
+
+wrap ward mcp trello {
+    base-url "https://api.trello.com/1"
+
+    auth query-param {
+        param "key" { value env "TRELLO_API_KEY"; }
+        param "token" { value env "TRELLO_TOKEN"; }
+    }
+
+    can list boards {
+        path "/members/me/boards"
+        describe "Boards the signed-in member belongs to."
+    }
+}
