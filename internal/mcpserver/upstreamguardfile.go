@@ -138,6 +138,11 @@ func ParseUpstreamSpec(specPath string, src []byte) (*UpstreamSpec, error) {
 	if err != nil {
 		return nil, err
 	}
+	if logins, err := parseLoginClients(sources); err != nil {
+		return nil, err
+	} else if len(logins) > 0 {
+		return nil, fmt.Errorf("mcp-beaver: `oauth2-client` %q: grant %s is served by `serve` only", logins[0].name, grantAuthorizationCode)
+	}
 	spec := &UpstreamSpec{Upstream: up}
 	spec.Providers, err = NewProviderSet(clients, nil)
 	if err != nil {

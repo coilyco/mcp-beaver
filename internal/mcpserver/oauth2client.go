@@ -44,7 +44,7 @@ func parseOAuth2Clients(sources []guardSource) ([]tokenmint.Client, error) {
 	seen := map[string]bool{}
 	for _, sn := range nodes {
 		n := sn.node
-		if n.Name() != "oauth2-client" {
+		if n.Name() != "oauth2-client" || isLoginNode(n) {
 			continue
 		}
 		client, err := parseOAuth2Client(n)
