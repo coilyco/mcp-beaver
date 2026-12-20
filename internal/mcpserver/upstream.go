@@ -278,6 +278,7 @@ func (p *proxyBackend) toolHandler(name string) mcp.ToolHandler {
 		// it here instead: this is the layer that knows the declared surface.
 		if declared, closed := p.declaredArgs(name); closed {
 			if unknown := undeclaredArgs(declared, args); len(unknown) > 0 {
+				recordRefusal(ctx, name, "undeclared-arg")
 				return toolError(undeclaredArgError(name, unknown, declared)), nil
 			}
 		}

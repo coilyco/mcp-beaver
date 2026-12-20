@@ -111,6 +111,7 @@ func ssmToolHandler(client ssmGetter, policy ssmPolicy, callerNamesParameter boo
 				return toolError(fmt.Errorf("invalid tool arguments: %w", err)), nil
 			}
 			if args.Name != policy.Parameter {
+				recordRefusal(ctx, req.Params.Name, "outside-policy")
 				return toolError(fmt.Errorf("mcp-beaver: parameter %q is outside the guardfile policy", args.Name)), nil
 			}
 			name = args.Name
