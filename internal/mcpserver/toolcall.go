@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/coilyco/umbra/http/opcore"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -45,6 +47,52 @@ func scalarString(v any) string {
 		return s
 	}
 	return fmt.Sprintf("%v", v)
+}
+
+// keepNumberDigits rewrites numbers bound for the URL from the literal the caller
+// sent. A float64 round trip prints a large ID as an exponent or as its neighbour.
+func keepNumberDigits(args opcore.Args, arguments json.RawMessage) {
+	var sent map[string]json.RawMessage
+	if json.Unmarshal(arguments, &sent) != nil {
+		return
+	}
+	for name := range args.Path {
+		if n, ok := plainNumber(sent[name]); ok {
+			args.Path[name] = string(n)
+		}
+	}
+	for name, value := range args.QueryValues {
+		if n, ok := plainNumber(sent[name]); ok {
+			args.QueryValues[name] = n
+			continue
+		}
+		list, ok := value.([]any)
+		var items []json.RawMessage
+		if !ok || json.Unmarshal(sent[name], &items) != nil {
+			continue
+		}
+		for i, item := range items {
+			if n, ok := plainNumber(item); ok && i < len(list) {
+				list[i] = n
+			}
+		}
+	}
+}
+
+// plainNumber reads a JSON number literal as plain decimal, keeping every digit
+// of a whole number. Anything else reports false.
+func plainNumber(raw json.RawMessage) (json.Number, bool) {
+	if len(raw) == 0 || (raw[0] != '-' && (raw[0] < '0' || raw[0] > '9')) {
+		return "", false
+	}
+	if s := string(raw); !strings.ContainsAny(s, ".eE") {
+		return json.Number(s), true
+	}
+	f, err := strconv.ParseFloat(string(raw), 64)
+	if err != nil {
+		return "", false
+	}
+	return json.Number(strconv.FormatFloat(f, 'f', -1, 64)), true
 }
 
 // toolSuccess wraps the upstream payload in the coverage-first envelope. The
