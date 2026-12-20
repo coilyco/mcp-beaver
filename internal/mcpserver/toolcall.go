@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -139,11 +140,16 @@ func sqlResultTruncated(result any) bool {
 	return cut
 }
 
+// transportQuery matches the query in net/http's `Get "url": cause` form, where
+// a request that never landed still names every query parameter it carried.
+var transportQuery = regexp.MustCompile(`((?:Get|Post|Put|Patch|Delete|Head) "[^"?]*\?)[^"]*"`)
+
 // toolError redacts and shortens before the caller sees it. The log line was
 // redacted and the caller's copy was not. See docs/refusals.md.
 func toolError(err error) *mcp.CallToolResult {
 	out := &mcp.CallToolResult{}
-	if said := shortenErrorBody(redactSecretPaths(err.Error())); said != err.Error() {
+	said := transportQuery.ReplaceAllString(err.Error(), `${1}<redacted>"`)
+	if said = shortenErrorBody(redactSecretPaths(said)); said != err.Error() {
 		err = errors.New(said)
 	}
 	out.SetError(err)
