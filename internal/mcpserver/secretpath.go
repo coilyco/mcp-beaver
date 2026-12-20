@@ -69,12 +69,49 @@ func redactSecretPaths(text string) string {
 		return true
 	})
 	for _, prefix := range prefixes {
-		text = strings.ReplaceAll(text, prefix, "/<redacted>")
+		text = redactPath(text, prefix)
 	}
 	for i, raw := range held {
 		text = strings.ReplaceAll(text, "\x00"+strconv.Itoa(i)+"\x00", raw)
 	}
 	return text
+}
+
+// shortSecretPath is the longest prefix that must read as a path to be masked. A
+// token is longer, so it is masked wherever it appears.
+const shortSecretPath = 8
+
+// redactPath masks prefix in text. A short one is left where it starts a host after
+// `://`, or where a letter or digit continues it, as /1 does in /10.
+func redactPath(text, prefix string) string {
+	if len(prefix) > shortSecretPath {
+		return strings.ReplaceAll(text, prefix, "/<redacted>")
+	}
+	var out strings.Builder
+	done := 0
+	for from := 0; ; {
+		i := strings.Index(text[from:], prefix)
+		if i < 0 {
+			break
+		}
+		i += from
+		end := i + len(prefix)
+		host := strings.HasSuffix(text[:i], ":/")
+		longer := end < len(text) && isAlphanumeric(text[end])
+		if host || longer {
+			from = i + 1
+			continue
+		}
+		out.WriteString(text[done:i])
+		out.WriteString("/<redacted>")
+		done, from = end, end
+	}
+	out.WriteString(text[done:])
+	return out.String()
+}
+
+func isAlphanumeric(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
 // registerBaseURLPath resolves the runtime's base URL once and registers its

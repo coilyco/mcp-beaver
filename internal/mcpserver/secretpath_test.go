@@ -150,3 +150,28 @@ func TestToolErrorRedacts(t *testing.T) {
 type discardWriter struct{}
 
 func (discardWriter) Write(p []byte) (int, error) { return len(p), nil }
+
+// COI-5621: a short prefix is masked as a path, not as any run of the same bytes.
+func TestRedactShortSecretPath(t *testing.T) {
+	resetSecretPaths()
+	t.Cleanup(resetSecretPaths)
+
+	registerSecretPath("/1")
+	cases := map[string]string{
+		"http://127.0.0.1:1/1/members": "http://127.0.0.1:1/<redacted>/members",
+		"http://1.example.com/1":       "http://1.example.com/<redacted>",
+		"see /10 and /1a":              "see /10 and /1a",
+		"/1?k=v, /1. (/1) /1":          "/<redacted>?k=v, /<redacted>. (/<redacted>) /<redacted>",
+		"/1_x /1-x /1%20":              "/<redacted>_x /<redacted>-x /<redacted>%20",
+	}
+	for in, want := range cases {
+		if got := redactSecretPaths(in); got != want {
+			t.Errorf("redactSecretPaths(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	registerSecretPath("/bot123:secret")
+	if got := redactSecretPaths("at /bot123:secretX"); got != "at /<redacted>X" {
+		t.Errorf("a long prefix is masked wherever it appears, got %q", got)
+	}
+}
