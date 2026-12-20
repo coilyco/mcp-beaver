@@ -47,6 +47,20 @@ func scalarString(v any) string {
 	return fmt.Sprintf("%v", v)
 }
 
+// keepPathDigits rewrites numeric path values to the digits the caller sent. A
+// float64 round trip prints a large ID in exponent form, or as a neighbour of it.
+func keepPathDigits(path map[string]string, arguments json.RawMessage) {
+	var sent map[string]json.RawMessage
+	if len(path) == 0 || json.Unmarshal(arguments, &sent) != nil {
+		return
+	}
+	for name := range path {
+		if raw := sent[name]; len(raw) > 0 && (raw[0] == '-' || (raw[0] >= '0' && raw[0] <= '9')) {
+			path[name] = string(raw)
+		}
+	}
+}
+
 // toolSuccess wraps the upstream payload in the coverage-first envelope. The
 // text content carries the SAME envelope rather than the bare upstream body:
 // the two used to disagree, and the text half is what a head-slicing consumer

@@ -1027,6 +1027,7 @@ func toolHandler(rt *opcore.Runtime, desc opcore.Descriptor, pins []queryPin, ex
 			return toolError(undeclaredArgError(toolName(desc), unknown, schemaNames(schema))), nil
 		}
 		args := splitArgs(schema, rawArgs)
+		keepPathDigits(args.Path, req.Params.Arguments)
 		// A pinned parameter is absent from the schema, so a caller supplying it
 		// is now refused above rather than silently overruled here, and this
 		// assignment still cannot be contested.
