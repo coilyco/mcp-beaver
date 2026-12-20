@@ -209,6 +209,33 @@ func TestLintAcceptsThePrototypeCorpus(t *testing.T) {
 // A stub is served, so every `lint` surface has to name it: absent from the
 // listing, the printed surface is narrower than the one the proxy mints, and
 // --methods has to say WITHHELD rather than the `-` a proxied grant gets.
+// A clean name screen says what it did not check, on stderr only.
+func TestLintUpstreamHeuristicReportsItsCoverage(t *testing.T) {
+	url := hintedUpstream(t).URL + "/mcp"
+	cases := map[string]struct {
+		argv []string
+		want []string
+	}{
+		"offline":   {[]string{"--tool", "get_thing", "--tool", "mystery"}, []string{"2 tool name(s) screened", "not proof"}},
+		"connected": {[]string{"--upstream", url, "--tool", "get_thing", "--tool", "mystery"}, []string{"not annotate these readOnlyHint: mystery"}},
+	}
+	for name, tc := range cases {
+		var out, errOut bytes.Buffer
+		argv := append([]string{"--read-only", "heuristic"}, tc.argv...)
+		if err := runLintUpstreamTo(context.Background(), &out, &errOut, argv); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := out.String(); got != "get_thing\nmystery\n" {
+			t.Fatalf("%s: stdout = %q", name, got)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(errOut.String(), want) {
+				t.Fatalf("%s: stderr lacks %q: %q", name, want, errOut.String())
+			}
+		}
+	}
+}
+
 func TestLintNamesAnUpstreamGuardfilesWithheldStub(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "things.mcp.kdl")
 	spec := `withhold "delete_thing" {

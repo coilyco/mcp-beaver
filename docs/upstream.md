@@ -8,7 +8,7 @@
 - **Survival** - time-to-first-byte bounds a call, never `Client.Timeout`. A lost session is replaced next call, and `--connect-timeout` retries the first connect.
 - **Credentials** - `--upstream-header 'Authorization=Bearer {env:TOKEN}'` presents a header from one `{provider:address}` span, keeping the value out of argv and any error. Minted: [oauth2.md](oauth2.md).
 
-**`lint-upstream`** runs the serving path's `ValidateAllowlist`, failing an empty, duplicate, or absent entry. `--read-only heuristic` screens names for mutation verbs, and `strict` (needs `--upstream`) fails a tool lacking `readOnlyHint`. `--deny-check` fails a served tool, live or `--from <tools.json>`, that no `deny` or `accept` names and that states `destructiveHint: true` or, unless `readOnlyHint`, carries a send, money, or delete word (`denyWords`).
+**`lint-upstream`** runs the serving path's `ValidateAllowlist`, failing an empty, duplicate, or absent entry. `--read-only heuristic` screens names for mutation verbs, not proof, and `strict` (needs `--upstream`) fails a tool lacking `readOnlyHint`. `--deny-check` fails a served tool, live or `--from <tools.json>`, that no `deny` or `accept` names and that states `destructiveHint: true` or, unless `readOnlyHint`, carries a send, money, or delete word (`denyWords`).
 
 ## As a guardfile
 
