@@ -1,0 +1,25 @@
+// github-job-logs.mcp.kdl - a large `text/plain` answer behind a redirect.
+//
+// The whole log comes back, and `coverage.over_budget` says when it is past what
+// a client may keep. The redirect to another host does not carry the token.
+// Run against a local stub, not GitHub.
+
+rate-limit "1/1s"
+
+instructions {
+    text "Read the full log of one GitHub Actions job."
+}
+
+wrap ward mcp github-logs {
+    base-url "https://api.github.com"
+
+    auth bearer {
+        value env "GITHUB_TOKEN"
+    }
+
+    can get job_log {
+        path "/repos/{owner}/{repo}/actions/jobs/{job_id}/logs"
+        describe "One job's log as plain text. It can be very large."
+        raw-response
+    }
+}

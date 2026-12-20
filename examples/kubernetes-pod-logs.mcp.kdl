@@ -1,0 +1,28 @@
+// kubernetes-pod-logs.mcp.kdl - `raw-response` for a plain-text log, and
+// `restrict` on a path parameter as the tenant boundary.
+//
+// Run against a local stub, not a cluster.
+
+instructions {
+    text "Read one pod's recent log. Only `demo-` namespaces are reachable."
+}
+
+wrap ward mcp k8s {
+    base-url "https://kubernetes.default.svc"
+
+    auth bearer {
+        value env "KUBE_TOKEN"
+    }
+
+    restrict namespace matches "demo-*"
+
+    can get pod_log {
+        path "/api/v1/namespaces/{namespace}/pods/{pod}/log"
+        describe "The last lines of one pod's log, as plain text."
+        query {
+            field "tailLines" type="integer" minimum=1 maximum=500 required=#true
+            field "container" type="string"
+        }
+        raw-response
+    }
+}
