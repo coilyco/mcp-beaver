@@ -53,6 +53,9 @@ func parseConfirmations(sources []guardSource) (confirmConfig, error) {
 		if _, dup := out[tool]; dup {
 			return nil, fmt.Errorf("mcp-beaver: duplicate `confirm` for tool %q", tool)
 		}
+		if len(n.Children().Nodes) > 0 {
+			return nil, fmt.Errorf("mcp-beaver: `confirm` %q takes no children: write `confirm %q message=\"...\"`", tool, tool)
+		}
 		message := fmt.Sprintf("Run %q? This tool changes upstream state.", tool)
 		for key, value := range n.Properties() {
 			switch key {

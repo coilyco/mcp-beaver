@@ -22,6 +22,7 @@ var serverInfoOutputSchema = json.RawMessage(`{
 	"properties":{
 		"status":{"type":"string"},
 		"server":{"type":"string"},
+		"version":{"type":"string"},
 		"spec":{"type":"string"},
 		"mode":{"type":"string"},
 		"toolCount":{"type":"integer"},
@@ -134,7 +135,7 @@ func serverInfoDisabled(n *kdl.Node) (bool, error) {
 // info tool is part of the bounded metric label set like any granted tool,
 // rather than reporting itself as _OTHER, and part of s.tools so `lint` and
 // ToolNames report the surface the runtime actually serves.
-func serverInfoTool(cfg *serverInfoConfig, granted []*mcp.Tool) (*mcp.Tool, error) {
+func serverInfoTool(cfg *serverInfoConfig, server string, granted []*mcp.Tool) (*mcp.Tool, error) {
 	if cfg == nil {
 		return nil, nil
 	}
@@ -152,8 +153,8 @@ func serverInfoTool(cfg *serverInfoConfig, granted []*mcp.Tool) (*mcp.Tool, erro
 	readOnly, destructive, openWorld := true, false, false
 	return &mcp.Tool{
 		Name:         cfg.toolName,
-		Title:        "Server info",
-		Description:  "Report this MCP server's identity, mode, and served tool inventory. Read-only, reaches no upstream, and doubles as a liveness probe now that the protocol ping is gone.",
+		Title:        server + " server info",
+		Description:  serverInfoDescription(server),
 		InputSchema:  serverInfoInputSchema,
 		OutputSchema: serverInfoOutputSchema,
 		Annotations: &mcp.ToolAnnotations{
@@ -163,6 +164,14 @@ func serverInfoTool(cfg *serverInfoConfig, granted []*mcp.Tool) (*mcp.Tool, erro
 			OpenWorldHint:   &openWorld,
 		},
 	}, nil
+}
+
+// serverInfoDescription names the server and the questions the tool answers. A
+// fixed string was identical on every server, so a router holding several could
+// not tell which one a version or liveness question was about (COI-1993).
+func serverInfoDescription(server string) string {
+	return fmt.Sprintf("Answers what version the %[1]s MCP server is, whether the %[1]s MCP server is up, "+
+		"and which tools %[1]s serves. Read-only and reaches no upstream.", server)
 }
 
 // registerServerInfo wires the handler for a tool serverInfoTool already built.
@@ -194,6 +203,7 @@ func (s *Server) serverInfoPayload() map[string]any {
 	payload := map[string]any{
 		"status":        "ok",
 		"server":        s.name,
+		"version":       Version,
 		"mode":          mode,
 		"toolCount":     len(s.servedTools()),
 		"tools":         projectedToolNames(s.servedTools()),

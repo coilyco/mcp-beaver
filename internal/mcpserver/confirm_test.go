@@ -157,6 +157,7 @@ func TestConfirmFailsClosedOnMalformedNode(t *testing.T) {
 		"empty message":    `confirm "create_thing" message=""`,
 		"duplicate":        "confirm \"create_thing\"\nconfirm \"create_thing\"",
 		"no argument":      `confirm`,
+		"child message":    `confirm "create_thing" { message "Sure?"; }`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := New("test", "test.mcp.kdl", []byte(node+"\n\n"+roundTripSpec("http://127.0.0.1:1"))); err == nil {

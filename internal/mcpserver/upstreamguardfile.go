@@ -217,7 +217,7 @@ func ParseUpstreamSpec(specPath string, src []byte) (*UpstreamSpec, error) {
 	// control naming a tool nobody serves fails in `lint`, offline, rather
 	// than at connect. The proxy checks each again against what it selected.
 	declared := declaredTools(up.Tools)
-	info, err := serverInfoTool(spec.ServerInfo, declared)
+	info, err := serverInfoTool(spec.ServerInfo, "", declared)
 	if err != nil {
 		return nil, err
 	}

@@ -15,7 +15,10 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -o /out/mcp-beaver ./cmd/mcp-beaver
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath \
+    -ldflags "-X github.com/coilyco/mcp-beaver/internal/mcpserver.Version=${VERSION}" \
+    -o /out/mcp-beaver ./cmd/mcp-beaver
 RUN CGO_ENABLED=0 go build -trimpath -o /out/redis-mcp ./cmd/redis-mcp
 
 FROM gcr.io/distroless/static-debian12:nonroot
