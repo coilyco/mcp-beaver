@@ -1,0 +1,47 @@
+// spotify.mcp.kdl - Spotify's public catalog over `client_credentials`, so no
+// user data: no playlists, library, or playback (those need authorization_code).
+//
+// Needs a Spotify app, and since February 2026 a Premium owner in development
+// mode. Search takes at most 10 results there. Not run against the live API.
+
+rate-limit "1/1s"
+
+instructions {
+    text "Spotify's public catalog: search for tracks, and read one album or artist by Spotify ID."
+    text "Public metadata only. It reads no account, playlists, library, or playback."
+}
+
+oauth2-client "spotify" {
+    token-url "https://accounts.spotify.com/api/token"
+    client-id env "SPOTIFY_CLIENT_ID"
+    client-secret env "SPOTIFY_CLIENT_SECRET"
+}
+
+pin "search_track" {
+    query "type" literal "track"
+}
+
+wrap ward mcp spotify {
+    base-url "https://api.spotify.com/v1"
+
+    auth bearer {
+        value oauth2 "spotify"
+    }
+
+    can search track {
+        path "/search"
+        describe "Search tracks by name, artist, or a field filter like `artist:Name`. At most 10 results."
+        query "q"
+        query "limit"
+    }
+
+    can get album {
+        path "/albums/{id}"
+        describe "One album and its tracks, by Spotify album ID."
+    }
+
+    can get artist {
+        path "/artists/{id}"
+        describe "One artist, by Spotify artist ID."
+    }
+}
