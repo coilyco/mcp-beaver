@@ -7,7 +7,9 @@
 //
 // `withhold` removes a whole verb. It cannot redact response fields, so message
 // content and authors reach the caller as Discord sends them.
-// Run against a local stub, not Discord.
+// Names checked against Discord's OpenAPI (discord-api-spec 860a2708, 2026-12-22):
+// list_messages is GET and create_message is POST on /channels/{channel_id}/messages.
+// Never run with a live token. The deployed discord MCP runs the read verbs live.
 
 rate-limit "1/1s"
 
