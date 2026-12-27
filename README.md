@@ -55,7 +55,7 @@ The same grant over the HTTP projection:
 
 ```sh
 curl -s -H 'Content-Type: application/json' \
-  -d '{"owner":"coilyco-flight-deck","repo":"mcp-beaver","index":"41"}' \
+  -d '{"owner":"coilyco","repo":"mcp-beaver","index":"41"}' \
   localhost:8080/api/get_issue
 ```
 

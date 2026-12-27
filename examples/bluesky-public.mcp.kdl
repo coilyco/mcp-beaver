@@ -1,5 +1,5 @@
 // bluesky-public.mcp.kdl - the seven credential-free reads of bluesky-mcp,
-// as a guardfile. The first half of retiring coilyco-flight-deck/bluesky-mcp.
+// as a guardfile. The first half of retiring coilyco/bluesky-mcp.
 //
 // THE SPLIT, AND WHY IT IS NOT ARBITRARY. bluesky-mcp registers eleven read
 // tools and logs in for all eleven, because it holds one authenticated
