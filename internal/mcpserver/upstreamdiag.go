@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"time"
 )
 
 // maxDiagnosedBody bounds what a rejection is allowed to log. The upstream's
@@ -16,18 +17,19 @@ const maxDiagnosedBody = 512
 // the bare string "Bad Request" and the server's explanation is discarded
 // unread. That one omission has now misdirected three investigations of
 // mcp-beaver#85, so the body is read here and put in the log beside it.
-func withUpstreamDiagnostics(client *http.Client) *http.Client {
+func withUpstreamDiagnostics(client *http.Client, limit *upstreamLimit) *http.Client {
 	base := client.Transport
 	if base == nil {
 		base = http.DefaultTransport
 	}
 	out := *client
-	out.Transport = &upstreamDiagTransport{base: base}
+	out.Transport = &upstreamDiagTransport{base: base, limit: limit}
 	return &out
 }
 
 type upstreamDiagTransport struct {
-	base http.RoundTripper
+	base  http.RoundTripper
+	limit *upstreamLimit
 }
 
 func (t *upstreamDiagTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -43,8 +45,13 @@ func (t *upstreamDiagTransport) RoundTrip(req *http.Request) (*http.Response, er
 	if readErr != nil {
 		return resp, nil
 	}
+	after := retryAfter(resp.Header, time.Now())
+	if resp.StatusCode == http.StatusTooManyRequests && t.limit != nil {
+		t.limit.trip(after)
+	}
 	Log().Warn("upstream rejected a request",
 		"status", resp.Status,
+		"retry_after", resp.Header.Get("Retry-After"),
 		"method", req.Method,
 		"url", req.URL.String(),
 		"session", req.Header.Get("Mcp-Session-Id"),

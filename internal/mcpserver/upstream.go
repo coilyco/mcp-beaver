@@ -69,6 +69,8 @@ func boundedTransport(rt http.RoundTripper) http.RoundTripper {
 // nothing redials - which was true until a dead session turned out to brick the
 // pod for 24 hours (#79).
 type proxyBackend struct {
+	// limit holds off calls while the upstream says it is rate limited.
+	limit      *upstreamLimit
 	mu         sync.Mutex
 	endpoint   string
 	httpClient *http.Client
@@ -108,9 +110,11 @@ func newProxyBackend(ctx context.Context, upstreamURL string, allowTools []strin
 		}
 	}
 
+	limit := newUpstreamLimit()
 	p := &proxyBackend{
+		limit:      limit,
 		endpoint:   upstreamURL,
-		httpClient: withResponseLimit(withUpstreamDiagnostics(withUpstreamHeaders(boundedUpstreamClient(httpClient), headers, providers)), responseLimit),
+		httpClient: withResponseLimit(withUpstreamDiagnostics(withUpstreamHeaders(boundedUpstreamClient(httpClient), headers, providers), limit), responseLimit),
 		telemetry:  telemetry,
 		allowlist:  allowlist,
 		baseline:   map[string]string{},
@@ -259,6 +263,10 @@ func (p *proxyBackend) selectedTools() []*mcp.Tool {
 
 func (p *proxyBackend) toolHandler(name string) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if err := p.limit.refusal(); err != nil {
+			recordRefusal(ctx, name, "upstream-rate-limit")
+			return toolError(err), nil
+		}
 		if err := p.ensureFreshOrReconnect(ctx, name); err != nil {
 			return toolError(err), nil
 		}
@@ -285,7 +293,7 @@ func (p *proxyBackend) toolHandler(name string) mcp.ToolHandler {
 		defer cancel()
 		resp, err := session.CallTool(upCtx, &mcp.CallToolParams{Name: name, Arguments: args})
 		if err != nil {
-			return toolError(err), nil
+			return toolError(p.limit.explain(err)), nil
 		}
 		return resp, nil
 	}

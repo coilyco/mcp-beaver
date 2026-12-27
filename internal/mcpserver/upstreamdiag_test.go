@@ -24,7 +24,7 @@ func TestUpstreamRejectionLogsTheServersOwnReason(t *testing.T) {
 	logger = slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	t.Cleanup(func() { logger = previous })
 
-	client := withUpstreamDiagnostics(upstream.Client())
+	client := withUpstreamDiagnostics(upstream.Client(), nil)
 	req, err := http.NewRequest(http.MethodPost, upstream.URL+"/mcp", strings.NewReader("{}"))
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +68,7 @@ func TestUpstreamDiagnosticsIgnoresSuccess(t *testing.T) {
 	logger = slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	t.Cleanup(func() { logger = previous })
 
-	resp, err := withUpstreamDiagnostics(upstream.Client()).Get(upstream.URL)
+	resp, err := withUpstreamDiagnostics(upstream.Client(), nil).Get(upstream.URL)
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
