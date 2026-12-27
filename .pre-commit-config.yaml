@@ -15,7 +15,6 @@ repos:
       - id: dead-cross-links
       - id: repo-pointer-skills
       - id: misplaced-skills
-      - id: trufflehog
       - id: pr-guard
       - id: brand-case
       - id: leak-guard
