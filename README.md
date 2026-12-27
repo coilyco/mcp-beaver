@@ -1,11 +1,21 @@
 # mcp-beaver
 
-An MCP server generator with a natural flow
+An MCP server generator with a natural flow. Renders one policy file into an MCP server, an HTTP tool API, a widget, and a helm release.
 
 ![mcp-beaver // .mcp.kdl - An MCP server generator with a natural flow](assets/banner/mcp-beaver-banner.jpg)
 
 mcp-beaver turns one [umbra](https://github.com/coilyco/umbra)
 guardfile into a running MCP server. Write a grant, get a tool.
+
+**The claim is about the running server rather than the image.** The image is
+deliberately generic and carries no guardfile, so a consumer mounts the spec at
+deploy time. In spec mode the runtime serves the declared handlers and holds
+nothing else to serve. In upstream-proxy mode the container holds credentials
+for an endpoint whose own tool list is wider, and the runtime re-checks
+allowlist membership on every call, so the bound there is enforcement rather
+than absence. Both are stated so a deployment can pick which one it wants.
+
+## One file, four surfaces
 
 ```kdl
 can get issue {
@@ -109,14 +119,6 @@ surface is those grants. The GitHub example writes five, so the agent gets five
 tools, and `restrict owner matches "coilyco-*"` bounds every path among them.
 Auditing that server means reading one file of 85 lines, most of which is
 comment.
-
-**The claim is about the running server rather than the image.** The image is
-deliberately generic and carries no guardfile, so a consumer mounts the spec at
-deploy time. In spec mode the runtime serves the declared handlers and holds
-nothing else to serve. In upstream-proxy mode the container holds credentials
-for an endpoint whose own tool list is wider, and the runtime re-checks
-allowlist membership on every call, so the bound there is enforcement rather
-than absence. Both are stated so a deployment can pick which one it wants.
 
 ## Authentication is the deployment's job
 
