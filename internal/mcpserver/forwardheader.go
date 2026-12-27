@@ -112,6 +112,7 @@ func withForwardHeaders(cfg forwardHeaderConfig, next mcp.ToolHandler) mcp.ToolH
 			if value := inbound.Get(name); value != "" {
 				forwarded[name] = value
 			} else if cfg[name] {
+				recordRefusal(ctx, req.Params.Name, "forward-header-missing")
 				return toolError(fmt.Errorf(
 					"mcp-beaver: this server requires the %s header on every call, and this call carried none. "+
 						"Send it from the MCP client's configuration", name)), nil

@@ -156,6 +156,7 @@ func withArgPins(pins []ArgPin, providers ProviderSet, next mcp.ToolHandler) mcp
 			}
 			if supplied, ok := args[pin.Arg]; ok {
 				if fmt.Sprintf("%v", supplied) != value {
+					recordRefusal(ctx, req.Params.Name, "pin-mismatch")
 					return toolError(fmt.Errorf(
 						"mcp-beaver: %s is pinned on this server and cannot be set to %v",
 						pin.Arg, supplied,

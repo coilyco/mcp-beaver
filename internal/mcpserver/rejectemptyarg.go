@@ -150,6 +150,7 @@ func withRejectEmptyArguments(name string, fields []string, next mcp.ToolHandler
 						continue
 					}
 					if emptyJSONValue(value) {
+						recordRefusal(ctx, name, "reject-empty-argument")
 						return toolError(fmt.Errorf(
 							"mcp-beaver: %q was called with an empty %q, and this tool is declared "+
 								"`reject-empty-argument`. Supply content or do not call it",
