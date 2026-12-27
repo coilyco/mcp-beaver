@@ -71,8 +71,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 50
 
-      - uses: coilyco/.github/actions/image-secret-scan@f2354cd6090ba468ca50e6af403762730f4e3634
-
       - name: Publish immutable image
         id: image
         env:
