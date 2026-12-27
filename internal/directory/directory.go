@@ -28,7 +28,13 @@ type Record struct {
 	GeneratedAt time.Time `json:"generated_at"`
 	Registry    string    `json:"registry"`
 	Scope       string    `json:"scope"`
-	Servers     []Server  `json:"servers"`
+	// Curated marks a list someone chose rather than the whole registry, which
+	// is the shape that gets a page per server and a sitemap.
+	Curated bool `json:"curated,omitempty"`
+	// BaseURL is where the curated pages are served, for the sitemap and the
+	// origin the browser preflight is sent from.
+	BaseURL string   `json:"base_url,omitempty"`
+	Servers []Server `json:"servers"`
 }
 
 // Server is one registry entry and what the sweep found behind it.
@@ -39,7 +45,10 @@ type Server struct {
 	Published   string `json:"published,omitempty"`
 	Repository  string `json:"repository,omitempty"`
 	State       string `json:"state"`
-	Tools       []Tool `json:"tools,omitempty"`
+	// Browser is pullcore.BrowserAllowed or "blocked: <why>", set for the
+	// answering servers of a curated record.
+	Browser string `json:"browser,omitempty"`
+	Tools   []Tool `json:"tools,omitempty"`
 }
 
 // Tool is one upstream tool with its hint as declared: absent stays absent.
@@ -105,6 +114,8 @@ func ReadRecord(path string) (Record, error) {
 // Summary is what a run reports.
 type Summary struct {
 	Listed, Answered, Refused, Tools, Allowed int
+	// Pages is the per-server pages written, nonzero for a curated record.
+	Pages int
 }
 
 // Write lands the record, the guardfiles, and the pages under dir.
@@ -155,6 +166,12 @@ func Write(dir string, rec Record) (Summary, error) {
 	}
 	if err := renderPage(filepath.Join(dir, "guardfiles.html"), "templates/guardfiles.html", guardfilesView(rec, scope, kdl)); err != nil {
 		return Summary{}, err
+	}
+	if rec.Curated {
+		summary.Pages, err = writeCurated(dir, rec, scope, kdl)
+		if err != nil {
+			return Summary{}, err
+		}
 	}
 	return summary, nil
 }
@@ -224,7 +241,7 @@ func countHints(tools []Tool) counts {
 
 // Row is one answering server on the index page.
 type Row struct {
-	Name, URL, Description, File, Coverage string
+	Name, URL, Description, File, Page, Coverage string
 	counts
 }
 
@@ -276,6 +293,7 @@ func indexView(rec Record, scope mcpserver.Scope) IndexView {
 			URL:         server.URL,
 			Description: server.Description,
 			File:        GuardfilesDir + "/" + GuardfileName(server.Name),
+			Page:        pageHref(rec, server),
 			Coverage:    coverage,
 			counts:      c,
 		})
@@ -385,4 +403,12 @@ func guardfilesView(rec Record, scope mcpserver.Scope, kdl map[string]string) Gu
 		view.Groups = append(view.Groups, *groups[kind])
 	}
 	return view
+}
+
+// pageHref is a server's own page on a curated record and empty otherwise.
+func pageHref(rec Record, server Server) string {
+	if !rec.Curated {
+		return ""
+	}
+	return PagesDir + "/" + PageName(server.Name)
 }

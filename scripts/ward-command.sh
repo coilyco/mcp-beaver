@@ -9,12 +9,15 @@ shift || true
 case "$action" in
   build)
     go build ./...
+    # The browser build is its own target, which `./...` never compiles.
+    GOOS=js GOARCH=wasm go build -o /dev/null ./cmd/pull-wasm
     ;;
   test)
     go test ./...
     ;;
   vet)
     go vet ./...
+    GOOS=js GOARCH=wasm go vet ./cmd/pull-wasm ./internal/pullcore
     ;;
   tidy)
     go mod tidy
@@ -27,6 +30,14 @@ case "$action" in
     ;;
   directory)
     go run ./cmd/mcp-beaver directory "$@"
+    ;;
+  directory-wasm)
+    # The browser half of a curated directory: pull.wasm and its Go shim.
+    # Pass the directory `directory --names ... -o <dir>` wrote.
+    out="${1:?directory-wasm needs the directory to write into}"
+    mkdir -p "${out}"
+    GOOS=js GOARCH=wasm go build -trimpath -ldflags='-s -w' -o "${out}/pull.wasm" ./cmd/pull-wasm
+    cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" "${out}/wasm_exec.js"
     ;;
   lint-examples)
     # A broken committed example is worse than a missing one, and --methods

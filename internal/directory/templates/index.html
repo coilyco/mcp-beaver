@@ -126,7 +126,7 @@
       <div class="app__bar"><span class="app__dot"></span><span class="app__dot"></span><span class="app__dot"></span><span>beaver.directory / index</span><span class="app__meta">{{.Tools}} tools across {{.Answered}} servers, {{.Allowed}} allowed at {{.Scope}}</span></div>
       <div class="tbl">
         <div class="th"><span>Server</span><span>Tools</span><span>Read-only</span><span>Mutating</span><span>Undeclared</span><span>Coverage</span><span>Registry description</span></div>
-        {{range .Rows}}<div class="td"><span class="td__n"><a href="{{.File}}">{{.Name}}</a></span><span class="num">{{.Tools}}</span><span class="num num--ok">{{.ReadOnly}}</span><span class="num num--risk">{{.Mutating}}</span><span class="num num--dim">{{.Silent}}</span><span class="pill p-{{.Coverage}}">{{.Coverage}}</span><span class="muted">{{.Description}}</span></div>
+        {{range .Rows}}<div class="td"><span class="td__n"><a href="{{if .Page}}{{.Page}}{{else}}{{.File}}{{end}}">{{.Name}}</a></span><span class="num">{{.Tools}}</span><span class="num num--ok">{{.ReadOnly}}</span><span class="num num--risk">{{.Mutating}}</span><span class="num num--dim">{{.Silent}}</span><span class="pill p-{{.Coverage}}">{{.Coverage}}</span><span class="muted">{{.Description}}</span></div>
         {{end}}
       </div>
     </div>

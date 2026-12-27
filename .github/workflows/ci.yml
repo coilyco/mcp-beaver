@@ -35,8 +35,12 @@ jobs:
 
       - name: build
         run: go build ./...
+      - name: build browser target
+        run: GOOS=js GOARCH=wasm go build -o /dev/null ./cmd/pull-wasm
       - name: vet
         run: go vet ./...
+      - name: vet browser target
+        run: GOOS=js GOARCH=wasm go vet ./cmd/pull-wasm ./internal/pullcore
       - name: test
         env:
           MCP_BEAVER_TEST_REDIS_URL: redis://127.0.0.1:6379/0

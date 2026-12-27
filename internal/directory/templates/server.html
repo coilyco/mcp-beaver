@@ -1,0 +1,83 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Name}} - what it exposes</title>
+<meta name="description" content="{{if .Description}}{{.Description}}{{else}}The tools {{.Name}} serves, with the hint each declares.{{end}}">
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+<style>
+  :root { --ground:#141019; --surface:#1d1823; --surface-2:#262030; --line:#362d42; --ink:#f2ebe4; --ink-2:#b0a29c; --ink-3:#7d7280; --wood:#c98b3f; --ok:#4bb98a; --risk:#e0685f; --lock:#7f8ec9; --warn:#d9a441; }
+  @media (prefers-color-scheme: light) { :root { --ground:#faf7f3; --surface:#fff; --surface-2:#f4efe9; --line:#e3dbd2; --ink:#1a1520; --ink-2:#5e5460; --ink-3:#877c8a; --wood:#9a5f18; --ok:#0f7f5c; --risk:#bf3c33; --lock:#4457a8; --warn:#8a6212; } }
+  * { box-sizing:border-box; }
+  body { background:var(--ground); color:var(--ink); font-family:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif; line-height:1.6; margin:0; padding:2.5rem 1.5rem 5rem; }
+  .wrap { max-width:60rem; margin:0 auto; display:flex; flex-direction:column; gap:2rem; }
+  a { color:var(--wood); }
+  code, .mono { font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace; }
+  code { font-size:.85em; background:var(--surface-2); padding:.05rem .3rem; border-radius:2px; }
+  h1 { font-size:clamp(1.8rem,4.5vw,2.8rem); letter-spacing:-.03em; line-height:1.05; margin:.4rem 0 0; overflow-wrap:anywhere; }
+  h2 { font-size:1.25rem; margin:0 0 .8rem; }
+  p { margin:0; max-width:66ch; }
+  .eyebrow { font-family:"IBM Plex Mono",monospace; font-size:.72rem; letter-spacing:.16em; text-transform:uppercase; color:var(--ink-3); margin:0; }
+  .lede { color:var(--ink-2); margin-top:1rem; }
+  .meta { display:flex; flex-wrap:wrap; gap:.4rem 1.4rem; color:var(--ink-2); font-size:.85rem; margin-top:1rem; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(8rem,1fr)); gap:1px; background:var(--line); border:1px solid var(--line); border-radius:3px; overflow:hidden; }
+  .stat { background:var(--surface); padding:.9rem 1rem; }
+  .stat b { font-family:"IBM Plex Mono",monospace; font-size:1.6rem; display:block; line-height:1; }
+  .stat span { font-size:.78rem; color:var(--ink-2); }
+  .ok b { color:var(--ok); } .risk b { color:var(--risk); } .lock b { color:var(--lock); }
+  .live { border:1px solid var(--line); border-left:3px solid var(--ink-3); background:var(--surface); padding:.7rem 1rem; font-size:.9rem; color:var(--ink-2); }
+  .live[data-state="live"] { border-left-color:var(--ok); }
+  .live[data-state="snapshot"] { border-left-color:var(--warn); }
+  table { width:100%; border-collapse:collapse; background:var(--surface); border:1px solid var(--line); font-size:.9rem; }
+  th, td { text-align:left; padding:.55rem .8rem; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-family:"IBM Plex Mono",monospace; font-size:.7rem; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-3); background:var(--surface-2); }
+  td.name { font-family:"IBM Plex Mono",monospace; white-space:nowrap; }
+  td.desc { color:var(--ink-2); }
+  .hint-read-only { color:var(--ok); } .hint-mutating { color:var(--risk); } .hint-undeclared { color:var(--lock); }
+  pre { background:var(--surface); border:1px solid var(--line); padding:1rem; overflow:auto; font-size:.8rem; margin:0; }
+  .tablewrap { overflow-x:auto; }
+</style>
+<body>
+<div class="wrap" id="page" {{if .Hydrate}}data-hydrate="1"{{end}} data-target="{{.Name}}" data-scope="{{.Scope}}" data-snapshot="{{.StampISO}}" data-snapshot-label="{{.Stamp}}" data-browser="{{.Browser}}">
+  <header>
+    <p class="eyebrow"><a href="{{.Index}}">beaver.directory</a> / server</p>
+    <h1>{{.Name}}</h1>
+    {{if .Description}}<p class="lede">{{.Description}}</p>{{end}}
+    <div class="meta">
+      {{if .Published}}<span>Published {{.Published}}</span>{{end}}
+      {{if .Repository}}<span><a href="{{.Repository}}" rel="noopener">Source</a></span>{{end}}
+      {{if .URL}}<span>Remote <code>{{.URL}}</code></span>{{end}}
+    </div>
+  </header>
+
+  <p class="live" id="live-status" data-state="snapshot">Snapshot of {{.Stamp}}.{{if not .Answered}} This server did not answer the sweep: {{.State}}.{{else if not .Hydrate}} {{if .Browser}}It cannot be pulled from a browser ({{.Browser}}).{{end}}{{end}}</p>
+
+{{if .Answered}}
+  <section>
+    <div class="stats">
+      <div class="stat"><b id="n-tools">{{.Total}}</b><span>tools served</span></div>
+      <div class="stat ok"><b id="n-read">{{.ReadOnly}}</b><span>declared read-only</span></div>
+      <div class="stat risk"><b id="n-write">{{.Mutating}}</b><span>declared mutating</span></div>
+      <div class="stat lock"><b id="n-silent">{{.Silent}}</b><span>undeclared</span></div>
+      <div class="stat"><b id="n-allowed">{{.Allowed}}</b><span>allowed at <code>{{.Scope}}</code></span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Tools</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Tool</th><th>Hint</th><th>Allowed</th><th>Description</th></tr></thead>
+      <tbody id="tools">{{range .Tools}}
+        <tr><td class="name">{{.Name}}</td><td class="hint-{{.Hint}}">{{.Hint}}</td><td>{{if .Allowed}}yes{{else}}no{{end}}</td><td class="desc">{{.Description}}</td></tr>{{end}}
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Guardfile</h2>
+    <p>The hint is the upstream's own, so an undeclared tool is absent rather than guessed from its name. <a id="kdl-file" href="{{.File}}">Download the file</a>.</p>
+    <pre><code id="kdl">{{.KDL}}</code></pre>
+  </section>
+{{end}}
+</div>
+{{if .Hydrate}}<script src="../hydrate.js" defer></script>{{end}}
+</body>

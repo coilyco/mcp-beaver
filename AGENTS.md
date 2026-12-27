@@ -28,7 +28,7 @@ uninstall it. That is the tap's and the bucket's business, not this repo's.
 
 ## Project shape
 
-The Go runtime lives at `cmd/mcp-beaver` and `internal/`, and the guardfile
+The Go runtime lives at `cmd/mcp-beaver` and `internal/`, with `internal/pullcore` the one package that also compiles to WebAssembly (`cmd/pull-wasm`), and the guardfile
 examples under `examples/`. The chart is deploy's ([docs/chart.md](docs/chart.md)). `docs/` holds
 the design and feature pages the README points at.
 `scripts/registry-probe/` is the Python prototype behind #119, described in
