@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -141,5 +142,29 @@ func TestRateLimitWaitRespectsDeadline(t *testing.T) {
 	}
 	if !strings.Contains(strings.ToLower(text), "rate limit") {
 		t.Errorf("error text = %q, want it to name the rate limit", text)
+	}
+}
+
+// COI-5860: a call refused because the queue would pass its deadline says when to retry.
+func TestRateLimitQueueFullNamesWhenToRetry(t *testing.T) {
+	bucket, err := newRateBucket(&rateLimitConfig{count: 1, window: time.Minute}, "test")
+	if err != nil {
+		t.Fatalf("newRateBucket: %v", err)
+	}
+	if err := bucket.Wait(context.Background()); err != nil {
+		t.Fatalf("first wait: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	err = bucket.Wait(ctx)
+	var full *queueFullError
+	if !errors.As(err, &full) {
+		t.Fatalf("wait past the deadline = %v, want a queue-full error", err)
+	}
+	if full.retry < 55*time.Second || full.retry > time.Minute {
+		t.Errorf("retry = %v, want about the minute until the next token", full.retry)
+	}
+	if !strings.Contains(err.Error(), "retry in about") {
+		t.Errorf("message = %q, want a retry hint", err.Error())
 	}
 }
