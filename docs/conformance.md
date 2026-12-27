@@ -1,7 +1,7 @@
 # Transports, conformance, and bounds
 
 - **Streamable HTTP** (`/mcp`) - SDK-backed `initialize`, `tools/list`, `tools/call`.
-- **HTTP tool API** (`POST /api/{tool-name}`) - one endpoint per projected tool, no flag. The body is the argument object and a success is the MCP `CallToolResult` shape. Both surfaces share one handler, so guards and drift checks cannot diverge. It needs `application/json` up to 1 MiB, and errors return non-2xx JSON.
+- **HTTP tool API** (`POST /api/{tool-name}`) - one per projected tool, no flag. The body is the argument object and a success is the MCP `CallToolResult` shape. Both surfaces share one handler, so guards and drift checks cannot diverge. It needs `application/json` up to 1 MiB. A refusal is 403 (429 on rate limit), a failure 502.
 - **Health** - `GET /healthz`, exempt from every deadline so one slow dependency cannot become a restart loop.
 
 **Authentication boundary.** mcp-beaver does not authenticate inbound callers. The consuming deployment owns identity, auth, TLS, ingress, and exposure. Guardfile `auth` is outbound to the upstream, and caller-supplied identity-shaped arguments are data, never trusted identity.

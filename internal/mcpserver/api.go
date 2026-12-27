@@ -64,7 +64,8 @@ func (s *Server) serveAPITool(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := handler(withInboundHeaders(directToolContext(r.Context()), r.Header), &mcp.CallToolRequest{
+	ctx, refusal := withRefusalMark(withInboundHeaders(directToolContext(r.Context()), r.Header))
+	result, err := handler(ctx, &mcp.CallToolRequest{
 		Params: &mcp.CallToolParamsRaw{Name: name, Arguments: raw},
 	})
 	if err != nil {
@@ -79,7 +80,11 @@ func (s *Server) serveAPITool(w http.ResponseWriter, r *http.Request) {
 		result.Content = []mcp.Content{}
 	}
 	if result.IsError {
-		w.WriteHeader(http.StatusBadGateway)
+		status := http.StatusBadGateway
+		if rule, refused := refusal.refused(); refused {
+			status = refusalStatus(rule)
+		}
+		w.WriteHeader(status)
 	}
 	_ = json.NewEncoder(w).Encode(result)
 }

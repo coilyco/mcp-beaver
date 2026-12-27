@@ -122,8 +122,8 @@ func TestAPIFailsClosedAtHTTPBoundary(t *testing.T) {
 	}
 
 	resp := postAPI(t, ts.Client(), ts.URL+"/api/get_thing", "application/json", `{"owner":"someone-else","id":"1"}`)
-	if resp.StatusCode != http.StatusBadGateway {
-		t.Fatalf("guard-denied status = %d, want 502; body = %v", resp.StatusCode, decodeAPIResult(t, resp))
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("guard-denied status = %d, want 403; body = %v", resp.StatusCode, decodeAPIResult(t, resp))
 	}
 	result := decodeAPIResult(t, resp)
 	if result["isError"] != true {

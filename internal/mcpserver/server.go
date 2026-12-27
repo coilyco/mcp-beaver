@@ -16,6 +16,7 @@ import (
 
 	"github.com/coilyco/umbra/http/mcpverb"
 	"github.com/coilyco/umbra/http/opcore"
+	"github.com/coilyco/umbra/pkg/exitcode"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -1081,6 +1082,10 @@ func toolHandler(rt *opcore.Runtime, desc opcore.Descriptor, pins []queryPin, ex
 		callCtx, links := captureLinks(ctx)
 		resp, err := (&opcore.Operation{Desc: desc, RT: rt}).Execute(callCtx, args)
 		if err != nil {
+			// umbra's own guards fail with this code and emit their own audit span.
+			if exitcode.Of(err) == exitcode.PolicyDenied {
+				markRefusal(ctx, "policy-denied")
+			}
 			return toolError(err), nil
 		}
 		if extract != nil {
