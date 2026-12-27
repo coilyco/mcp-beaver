@@ -199,6 +199,12 @@ func s3PublishAnnotations() *mcp.ToolAnnotations {
 	}
 }
 
+// s3Refusal is a call the policy refused before AWS was asked, so /api answers 403.
+func s3Refusal(ctx context.Context, req *mcp.CallToolRequest, err error) *mcp.CallToolResult {
+	recordRefusal(ctx, req.Params.Name, "outside-policy")
+	return toolError(err)
+}
+
 func s3PutHandler(client s3Client, policy s3Policy) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var args struct {
@@ -211,10 +217,10 @@ func s3PutHandler(client s3Client, policy s3Policy) mcp.ToolHandler {
 		}
 		key, err := policy.resolveKey(args.Key)
 		if err != nil {
-			return toolError(err), nil
+			return s3Refusal(ctx, req, err), nil
 		}
 		if err := policy.checkContentType(args.ContentType); err != nil {
-			return toolError(err), nil
+			return s3Refusal(ctx, req, err), nil
 		}
 		// Strict encoding, so a caller cannot smuggle bytes past the size cap
 		// in the slack that a lenient decoder would forgive.
@@ -223,11 +229,11 @@ func s3PutHandler(client s3Client, policy s3Policy) mcp.ToolHandler {
 			return toolError(fmt.Errorf("mcp-beaver: content_base64 is not valid base64: %w", err)), nil
 		}
 		if len(body) == 0 {
-			return toolError(fmt.Errorf("mcp-beaver: refusing to publish an empty object")), nil
+			return s3Refusal(ctx, req, fmt.Errorf("mcp-beaver: refusing to publish an empty object")), nil
 		}
 		// Measured from the decoded bytes, never from a length the caller states.
 		if int64(len(body)) > policy.MaxBytes {
-			return toolError(fmt.Errorf("mcp-beaver: %d bytes exceeds the %d byte cap this policy sets",
+			return s3Refusal(ctx, req, fmt.Errorf("mcp-beaver: %d bytes exceeds the %d byte cap this policy sets",
 				len(body), policy.MaxBytes)), nil
 		}
 		if _, err := client.PutObject(ctx, &s3.PutObjectInput{
@@ -312,7 +318,7 @@ func s3URLHandler(client s3Client, policy s3Policy) mcp.ToolHandler {
 		}
 		key, err := policy.resolveKey(args.Key)
 		if err != nil {
-			return toolError(err), nil
+			return s3Refusal(ctx, req, err), nil
 		}
 		// HeadObject rather than string-building alone. A URL for a key that is
 		// not there is a link someone posts and a reader gets a 404 from, and
