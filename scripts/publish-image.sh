@@ -39,6 +39,19 @@ if [ "${impact}" != "true" ]; then
   exit 0
 fi
 
+# A tag names one image (COI-1828), so only an absent tag is built.
+# A re-run still reports published=true, so a failed notify step can be retried.
+if existing="$(docker manifest inspect "${image}" 2>&1)"; then
+  digest="$(docker buildx imagetools inspect "${image}" --format '{{.Manifest.Digest}}')"
+  echo "==> ${image} is already published at ${digest}, so nothing was built." >&2
+  echo "A change needs a source commit, which gets a new tag." >&2
+  echo "published=true" >>"${GITHUB_OUTPUT:-/dev/null}"
+  exit 0
+elif ! printf '%s' "${existing}" | grep -qiE 'no such manifest|manifest unknown'; then
+  echo "could not tell whether ${image} exists: ${existing}" >&2
+  exit 1
+fi
+
 echo "==> building ${image}"
 docker build --pull \
   --build-arg VERSION="${sha}" \
