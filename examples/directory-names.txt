@@ -1,8 +1,9 @@
-# A curated list for `mcp-beaver directory --names`: the public registry
-# servers of the vendors this estate's own tooling already talks to. One
-# registry name per line. Edit the list, not the code, to change the pages.
-com.notion/mcp
-app.linear/linear
-io.honeycomb/mcp
+# A curated list for `mcp-beaver directory --names`: public registry servers
+# that returned their tools to an anonymous pull on 2026-12-27, each with a
+# declared readOnlyHint on every tool. The first three also allow browser
+# clients, so their pages hydrate live. One registry name per line.
 com.wolfram/mcp
-io.github.getsentry/sentry-mcp
+ai.exa/exa
+ai.govrelations/govrelations
+ai.kaiv/dependency-trust
+ai.intodns/scanner
