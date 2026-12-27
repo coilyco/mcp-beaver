@@ -60,8 +60,8 @@ func TestAlertmanagerPayloadIsRefusedWithoutTheDirective(t *testing.T) {
 
 	resp := postAPI(t, ts.Client(), ts.URL+"/api/create_message", "application/json", alertmanagerPayload)
 	result := decodeAPIResult(t, resp)
-	if resp.StatusCode != http.StatusBadGateway || result["isError"] != true {
-		t.Fatalf("status/body = %d %v, want 502 and isError=true", resp.StatusCode, result)
+	if resp.StatusCode != http.StatusForbidden || result["isError"] != true {
+		t.Fatalf("status/body = %d %v, want 403 and isError=true", resp.StatusCode, result)
 	}
 }
 

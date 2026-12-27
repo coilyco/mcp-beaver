@@ -155,8 +155,8 @@ func TestUndeclaredTopLevelArgumentIsRefused(t *testing.T) {
 	body := `{"commonAnnotations":{"summary":"ok"},"searchText":"zzzzz-nonexistent-qqqq"}`
 	resp := postAPI(t, ts.Client(), ts.URL+"/api/create_message", "application/json", body)
 	result := decodeAPIResult(t, resp)
-	if resp.StatusCode != http.StatusBadGateway || result["isError"] != true {
-		t.Fatalf("status/body = %d %v, want 502 and isError=true", resp.StatusCode, result)
+	if resp.StatusCode != http.StatusForbidden || result["isError"] != true {
+		t.Fatalf("status/body = %d %v, want 403 and isError=true", resp.StatusCode, result)
 	}
 	if got := calls.Load(); got != 0 {
 		t.Errorf("upstream calls = %d, want 0: a refused call must not reach the upstream", got)

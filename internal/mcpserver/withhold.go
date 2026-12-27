@@ -218,7 +218,8 @@ func withheldHandler(stub withheldStub) mcp.ToolHandler {
 	if stub.alternative != "" {
 		payload["alternative"] = stub.alternative
 	}
-	return func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		recordRefusal(ctx, stub.tool, "withheld")
 		raw, err := json.Marshal(payload)
 		if err != nil {
 			return nil, err
