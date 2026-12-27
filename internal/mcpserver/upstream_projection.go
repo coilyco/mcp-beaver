@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -11,6 +12,12 @@ import (
 // A model reads each description every turn, so this is a budget, and one
 // sentence naming the account fits well inside it.
 const maxDescriptionPrefixLen = 200
+
+// maxToolDescriptionLen bounds one `tool-description`, which replaces the
+// upstream's text for a tool and is read by the model on every turn.
+const maxToolDescriptionLen = 500
+
+const toolDescriptionNode = "tool-description"
 
 // projectServed is what a client sees of one served tool, as opposed to what
 // the upstream published. Two things differ, both operator-stated:
@@ -23,11 +30,13 @@ const maxDescriptionPrefixLen = 200
 //   - The description prefix names the scope the server acts in, on every tool,
 //     so a roster holding two accounts' connectors cannot be confused by a tool
 //     that never says which one it is.
+//   - A `tool-description` replaces the upstream's text for one tool, and the
+//     prefix still leads it.
 //
 // The accepted-contract snapshot, the drift fingerprint and the undeclared
 // argument guard all stay on the upstream's own tool. This is projection only,
 // so a drift verdict never depends on what an operator chose to hide.
-func projectServed(tool *mcp.Tool, pins []ArgPin, prefix string) *mcp.Tool {
+func projectServed(tool *mcp.Tool, pins []ArgPin, prefix, override string) *mcp.Tool {
 	if tool == nil {
 		return nil
 	}
@@ -35,13 +44,78 @@ func projectServed(tool *mcp.Tool, pins []ArgPin, prefix string) *mcp.Tool {
 	if schema, ok := withoutPinnedArgs(tool.InputSchema, pins); ok {
 		out.InputSchema = schema
 	}
+	body := strings.TrimSpace(tool.Description)
+	if override = strings.TrimSpace(override); override != "" {
+		body = override
+		out.Description = override
+	}
 	if prefix = strings.TrimSpace(prefix); prefix != "" {
 		out.Description = prefix
-		if body := strings.TrimSpace(tool.Description); body != "" {
+		if body != "" {
 			out.Description = prefix + " " + body
 		}
 	}
 	return out
+}
+
+// parseToolDescriptions reads each top-level `tool-description` node on an
+// `mcp-upstream` guardfile, keyed by tool:
+//
+//	tool-description "search_traces" "Search traces in the staging dataset."
+//
+// A tool states it once. It is a proxy-only sibling, since a REST guardfile
+// writes its own descriptions.
+func parseToolDescriptions(sources []guardSource) (map[string]string, error) {
+	nodes, err := parseInlineNodes(sources, toolDescriptionNode)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]string
+	for _, sn := range nodes {
+		n := sn.node
+		if n.Name() != toolDescriptionNode {
+			continue
+		}
+		if len(n.Properties()) > 0 || len(n.Children().Nodes) > 0 || len(n.Arguments()) != 2 {
+			return nil, fmt.Errorf("mcp-beaver: `%s` takes a tool name and one text argument and nothing else, as `%s \"search\" \"Search the index.\"` (fail-closed)", toolDescriptionNode, toolDescriptionNode)
+		}
+		tool, text := n.Arg(0).String(), strings.TrimSpace(n.Arg(1).String())
+		if tool == "" || text == "" {
+			return nil, fmt.Errorf("mcp-beaver: `%s` needs a non-empty tool name and text", toolDescriptionNode)
+		}
+		if len(text) > maxToolDescriptionLen {
+			return nil, fmt.Errorf("mcp-beaver: `%s` for %q is %d characters, over the %d-character budget a description carries every turn", toolDescriptionNode, tool, len(text), maxToolDescriptionLen)
+		}
+		if _, dup := out[tool]; dup {
+			return nil, fmt.Errorf("mcp-beaver: duplicate `%s` for tool %q (fail-closed)", toolDescriptionNode, tool)
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		out[tool] = text
+	}
+	return out, nil
+}
+
+// validateToolDescriptions rejects a `tool-description` naming a tool outside
+// the allowlist. A rewrite attached to nothing would leave the author believing
+// a tool reads one way while clients read another.
+func validateToolDescriptions(descriptions map[string]string, allowlist []string) error {
+	served := make(map[string]bool, len(allowlist))
+	for _, tool := range allowlist {
+		served[tool] = true
+	}
+	names := make([]string, 0, len(descriptions))
+	for tool := range descriptions {
+		names = append(names, tool)
+	}
+	sort.Strings(names)
+	for _, tool := range names {
+		if !served[tool] {
+			return fmt.Errorf("mcp-beaver: `%s` names tool %q, which is not in the allowlist: nothing would apply it", toolDescriptionNode, tool)
+		}
+	}
+	return nil
 }
 
 // withoutPinnedArgs returns a copy of an input schema minus the pinned

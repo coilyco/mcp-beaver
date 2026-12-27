@@ -234,3 +234,36 @@ func withUpstreamHeaders(client *http.Client, headers []UpstreamHeader, provider
 	out.Transport = &upstreamHeaderTransport{base: base, headers: headers, providers: providers}
 	return &out
 }
+
+const upstreamHeaderNode = "upstream-header"
+
+// parseUpstreamHeaderNodes reads each top-level `upstream-header` node, the
+// guardfile spelling of `--upstream-header`:
+//
+//	upstream-header "Authorization" "Bearer {env:KEY_ID}:{env:KEY_SECRET}"
+//
+// The template is the flag's, so one header may join several value sources.
+// umbra's `auth` carries exactly one, and refuses a second rather than drop a
+// secret, so an upstream whose credential is two secrets joined states it here.
+func parseUpstreamHeaderNodes(sources []guardSource, providers ProviderSet) ([]UpstreamHeader, error) {
+	nodes, err := parseInlineNodes(sources, upstreamHeaderNode)
+	if err != nil {
+		return nil, err
+	}
+	var out []UpstreamHeader
+	for _, sn := range nodes {
+		n := sn.node
+		if n.Name() != upstreamHeaderNode {
+			continue
+		}
+		if len(n.Properties()) > 0 || len(n.Children().Nodes) > 0 || len(n.Arguments()) != 2 {
+			return nil, fmt.Errorf("mcp-beaver: `%s` takes a header name and one value template and nothing else, as `%s \"Authorization\" \"Bearer {env:TOKEN}\"` (fail-closed)", upstreamHeaderNode, upstreamHeaderNode)
+		}
+		header, err := ParseUpstreamHeader(n.Arg(0).String()+"="+n.Arg(1).String(), providers)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, header)
+	}
+	return out, nil
+}
