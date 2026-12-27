@@ -154,4 +154,5 @@ MIT. See [LICENSE](LICENSE).
 
 - [AGENTS.md](AGENTS.md) - agent operating rules for this repository.
 - [docs/FEATURES.md](docs/FEATURES.md) - what ships today, and why it is shaped this way.
+- [MCP inventory](.agents/skills/repo-mcp-beaver/references/mcp-inventory.md) - which MCP servers go through mcp-beaver, and the exceptions.
 - [justfile](justfile) - dev verbs.
