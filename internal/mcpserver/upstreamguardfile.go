@@ -33,6 +33,9 @@ type UpstreamSpec struct {
 	// DescriptionPrefix is the sibling `description-prefix` text, put at the
 	// front of every served tool's description. Empty when absent.
 	DescriptionPrefix string
+	// ToolDescriptions is the sibling `tool-description` nodes, keyed by tool.
+	// Each replaces the upstream's text for that tool. Nil when absent.
+	ToolDescriptions map[string]string
 	// Withheld is the sibling `withhold` stubs, validated against the
 	// allowlist above so a stub cannot shadow a granted tool.
 	Withheld []withheldStub
@@ -86,6 +89,7 @@ func (u *UpstreamSpec) Options() ProxyOptions {
 		Providers:         u.Providers,
 		Instructions:      u.Instructions,
 		DescriptionPrefix: u.DescriptionPrefix,
+		ToolDescriptions:  u.ToolDescriptions,
 		Withheld:          u.Withheld,
 		Icons:             u.Icons,
 		ServerInfo:        u.ServerInfo,
@@ -152,6 +156,11 @@ func ParseUpstreamSpec(specPath string, src []byte) (*UpstreamSpec, error) {
 	if err != nil {
 		return nil, err
 	}
+	extra, err := parseUpstreamHeaderNodes(sources, spec.Providers)
+	if err != nil {
+		return nil, err
+	}
+	spec.Headers = append(spec.Headers, extra...)
 	if err := ValidateUpstreamHeaders(spec.Headers); err != nil {
 		return nil, err
 	}
@@ -163,6 +172,10 @@ func ParseUpstreamSpec(specPath string, src []byte) (*UpstreamSpec, error) {
 		return nil, err
 	}
 	spec.DescriptionPrefix, err = parseDescriptionPrefix(sources)
+	if err != nil {
+		return nil, err
+	}
+	spec.ToolDescriptions, err = parseToolDescriptions(sources)
 	if err != nil {
 		return nil, err
 	}
@@ -239,6 +252,9 @@ func ParseUpstreamSpec(specPath string, src []byte) (*UpstreamSpec, error) {
 	if err := ValidatePins(spec.Pins, up.Tools); err != nil {
 		return nil, err
 	}
+	if err := validateToolDescriptions(spec.ToolDescriptions, up.Tools); err != nil {
+		return nil, err
+	}
 	return spec, nil
 }
 
@@ -290,6 +306,8 @@ var upstreamSiblings = map[string]bool{
 	"description":        true,
 	"instructions":       true,
 	"description-prefix": true,
+	toolDescriptionNode:  true,
+	upstreamHeaderNode:   true,
 	"oauth2-client":      true,
 	"withhold":           true,
 	"icon":               true,
@@ -346,6 +364,9 @@ func controlsNameNoDenied(spec *UpstreamSpec) error {
 	}
 	for _, pin := range spec.Pins {
 		named[pin.Tool] = "pin"
+	}
+	for tool := range spec.ToolDescriptions {
+		named[tool] = toolDescriptionNode
 	}
 	for _, stub := range spec.Withheld {
 		named[stub.tool] = "withhold"

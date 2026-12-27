@@ -405,6 +405,10 @@ type ProxyOptions struct {
 	// so each names the scope the server acts in. An `mcp-upstream` file can
 	// state it and a flag cannot. See projectServed.
 	DescriptionPrefix string
+	// ToolDescriptions replaces the upstream's description of a named tool, and
+	// the prefix still leads it. An `mcp-upstream` file can state it and a
+	// flag cannot. See projectServed.
+	ToolDescriptions map[string]string
 	// Withheld are the `withhold` stubs an `mcp-upstream` guardfile states.
 	// They reach no upstream and hold no credential: the proxy mints them
 	// beside the allowlist so a deliberate omission is readable in
@@ -506,7 +510,9 @@ func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string
 	// What clients see differs from what the proxy accepted: pinned arguments
 	// leave the schema and the description names the scope. The accepted
 	// contract stays the upstream's own. See projectServed.
-	project := func(tool *mcp.Tool) *mcp.Tool { return projectServed(tool, pinned[tool.Name], opts.DescriptionPrefix) }
+	project := func(tool *mcp.Tool) *mcp.Tool {
+		return projectServed(tool, pinned[tool.Name], opts.DescriptionPrefix, opts.ToolDescriptions[tool.Name])
+	}
 	selected := proxy.selectedTools()
 	served := make([]*mcp.Tool, 0, len(selected)+1)
 	for _, tool := range selected {
@@ -601,6 +607,9 @@ func resolveProxySurface(name string, allowTools []string, opts ProxyOptions) (p
 	// scoped while nothing applies it, and that belief should not survive
 	// startup.
 	if err := ValidatePins(opts.Pins, allowTools); err != nil {
+		return out, err
+	}
+	if err := validateToolDescriptions(opts.ToolDescriptions, allowTools); err != nil {
 		return out, err
 	}
 	return proxySurface{info: info, stubs: stubs, all: surface}, nil

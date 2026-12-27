@@ -29,6 +29,7 @@ A guardfile in `spec` is the only way to state these, and the flags state none.
 
 - **A pin leaves the schema.** Its argument is gone from `properties` and `required` in `tools/list`. The call still injects it, accepts the pinned value, and refuses any other.
 - **`description-prefix "Acts as kai@example.com."`** leads every served description, info tool and stubs included, at most 200 characters. It names the account, so two connectors for different accounts cannot be confused.
+- **`tool-description "search" "Search the index."`** replaces one served tool's text (500 characters, under any prefix). **`upstream-header "Authorization" "Bearer {env:ID}:{env:KEY}"`** is `--upstream-header`, so one header joins several sources where `auth` takes one.
 - **`instructions`** sets the `initialize` text.
 
 Drift is judged on the upstream's own schema, so none of this changes a verdict.
