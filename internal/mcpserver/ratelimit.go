@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -160,7 +161,31 @@ type rateBucket interface {
 // that resets whenever the process does.
 type memoryBucket struct{ limiter *rate.Limiter }
 
-func (b memoryBucket) Wait(ctx context.Context) error { return b.limiter.Wait(ctx) }
+func (b memoryBucket) Wait(ctx context.Context) error {
+	err := b.limiter.Wait(ctx)
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	// The limiter refused up front because the wait would pass the deadline. Its own
+	// error names no time, so ask where the next token falls (COI-5860).
+	reservation := b.limiter.Reserve()
+	retry := reservation.Delay()
+	reservation.Cancel()
+	return &queueFullError{retry: retry, err: err}
+}
+
+// queueFullError is a call the bucket would have queued past its deadline.
+type queueFullError struct {
+	retry time.Duration
+	err   error
+}
+
+func (e *queueFullError) Error() string {
+	return fmt.Sprintf("the outbound queue is full, retry in about %d s (%v)",
+		int(math.Ceil(e.retry.Seconds())), e.err)
+}
+
+func (e *queueFullError) Unwrap() error { return e.err }
 
 // newRateBucket builds the bucket the config asks for. serverName is the
 // default bucket key, so two pods rendering the same guardfile charge ONE
