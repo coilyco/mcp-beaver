@@ -280,3 +280,161 @@ func TestDirectoryTimesOutAnUpstreamThatHoldsItsStreamOpen(t *testing.T) {
 		}
 	}
 }
+
+// namedRegistry answers the one lookup a curated run makes, for four names:
+// one that answers, one that refuses with 401, one that is not listed, and
+// one that publishes no remote.
+func namedRegistry(t *testing.T, answering, refusing string) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimSuffix(strings.TrimPrefix(r.URL.EscapedPath(), "/v0/servers/"), "/versions/latest")
+		server := map[string]any{"name": name, "description": "Described " + name + ".", "repository": map[string]any{"url": "https://example.test/" + name}}
+		switch name {
+		case "test%2Fthings":
+			server["remotes"] = []map[string]string{{"type": "streamable-http", "url": answering}}
+		case "test%2Flocked":
+			server["remotes"] = []map[string]string{{"type": "streamable-http", "url": refusing}}
+		case "test%2Flocal":
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"server": server,
+			"_meta":  map[string]any{"io.modelcontextprotocol.registry/official": map[string]any{"status": "active", "publishedAt": "2026-08-30T12:00:00Z"}},
+		})
+	}))
+}
+
+// withPreflight lets a browser page start the handshake, as a server that
+// wants browser clients does.
+func withPreflight(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodOptions {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Set("Access-Control-Allow-Headers", "content-type, mcp-protocol-version, mcp-session-id")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func TestDirectoryNamesWritesAPagePerServerAndASitemap(t *testing.T) {
+	plain := hintedUpstream(t)
+	defer plain.Close()
+	upstream := httptest.NewServer(withPreflight(plain.Config.Handler))
+	defer upstream.Close()
+	locked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "token required", http.StatusUnauthorized)
+	}))
+	defer locked.Close()
+	registry := namedRegistry(t, upstream.URL+"/mcp", locked.URL+"/mcp")
+	defer registry.Close()
+	list := filepath.Join(t.TempDir(), "names.txt")
+	if err := os.WriteFile(list, []byte("# the curated list\ntest/locked\ntest/things  # answers\n\ntest/ghost\ntest/local\ntest/things\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := filepath.Join(t.TempDir(), "out")
+	var out bytes.Buffer
+	args := []string{"--registry", registry.URL, "--names", list, "--base-url", "https://dir.example.test/beaver/", "-o", dir}
+	if err := runDirectory(context.Background(), &out, args); err != nil {
+		t.Fatalf("runDirectory --names: %v", err)
+	}
+	if got := out.String(); !strings.HasPrefix(got, "directory: 4 listed, 1 answered, 3 refused, 3 tools") || !strings.Contains(got, "4 server pages and sitemap.xml for https://dir.example.test/beaver") {
+		t.Fatalf("summary = %q", got)
+	}
+
+	rec, err := directory.ReadRecord(filepath.Join(dir, directory.RecordFile))
+	if err != nil {
+		t.Fatalf("ReadRecord: %v", err)
+	}
+	var order []string
+	states := map[string]string{}
+	for _, s := range rec.Servers {
+		order = append(order, s.Name)
+		states[s.Name] = s.State
+	}
+	if strings.Join(order, ",") != "test/locked,test/things,test/ghost,test/local" {
+		t.Fatalf("the list's own order and one entry per name: %v", order)
+	}
+	want := map[string]string{"test/things": "ok", "test/locked": "HTTP 401", "test/ghost": "not in the registry", "test/local": "publishes no streamable-http remote"}
+	for name, state := range want {
+		if states[name] != state {
+			t.Fatalf("%s state = %q, want %q", name, states[name], state)
+		}
+	}
+	if !rec.Curated || rec.BaseURL != "https://dir.example.test/beaver" {
+		t.Fatalf("record is not marked curated: %+v", rec)
+	}
+
+	things := readString(t, filepath.Join(dir, directory.PagesDir, "test__things.html"))
+	for _, want := range []string{
+		`<link rel="canonical" href="https://dir.example.test/beaver/servers/test__things.html">`,
+		`data-hydrate="1"`, `data-browser="allowed"`, `data-scope="read-only"`,
+		"get_thing", "delete_thing", "mystery", `hint-undeclared`, `can &#34;get_thing&#34;`,
+		`<script src="../hydrate.js" defer>`,
+	} {
+		if !strings.Contains(things, want) {
+			t.Fatalf("test__things.html lacks %q", want)
+		}
+	}
+	// A page that cannot hydrate says why in its own HTML and loads no script.
+	lockedPage := readString(t, filepath.Join(dir, directory.PagesDir, "test__locked.html"))
+	if strings.Contains(lockedPage, "hydrate.js") || strings.Contains(lockedPage, "data-hydrate") || !strings.Contains(lockedPage, "did not answer the sweep: HTTP 401") {
+		t.Fatalf("test__locked.html should carry the refusal and no hydration:\n%s", lockedPage)
+	}
+	if ghost := readString(t, filepath.Join(dir, directory.PagesDir, "test__ghost.html")); !strings.Contains(ghost, "not in the registry") {
+		t.Fatalf("test__ghost.html lacks its reason")
+	}
+	if script := readString(t, filepath.Join(dir, directory.HydrateFile)); !strings.Contains(script, "mcpBeaverPull") {
+		t.Fatalf("hydrate.js was not written")
+	}
+	sitemap := readString(t, filepath.Join(dir, "sitemap.xml"))
+	for _, loc := range []string{"https://dir.example.test/beaver/</loc>", "/beaver/guardfiles.html</loc>", "/beaver/servers/test__things.html</loc>", "/beaver/servers/test__ghost.html</loc>"} {
+		if !strings.Contains(sitemap, loc) {
+			t.Fatalf("sitemap.xml lacks %q:\n%s", loc, sitemap)
+		}
+	}
+	if index := readString(t, filepath.Join(dir, "index.html")); !strings.Contains(index, `href="servers/test__things.html"`) {
+		t.Fatalf("index.html does not link the server page")
+	}
+
+	// Pages, sitemap and script come from the record alone, so they re-render
+	// offline, and the dated snapshot is the record's own date.
+	upstream.Close()
+	locked.Close()
+	registry.Close()
+	again := filepath.Join(t.TempDir(), "again")
+	if err := runDirectory(context.Background(), &out, []string{"--from", filepath.Join(dir, directory.RecordFile), "-o", again}); err != nil {
+		t.Fatalf("runDirectory --from: %v", err)
+	}
+	for _, name := range []string{"sitemap.xml", directory.HydrateFile, "index.html", filepath.Join(directory.PagesDir, "test__things.html"), filepath.Join(directory.PagesDir, "test__ghost.html")} {
+		if readString(t, filepath.Join(dir, name)) != readString(t, filepath.Join(again, name)) {
+			t.Fatalf("%s differs between the sweep and its offline re-render", name)
+		}
+	}
+}
+
+func TestDirectoryNamesRefusesWhatItCannotHonor(t *testing.T) {
+	list := filepath.Join(t.TempDir(), "names.txt")
+	if err := os.WriteFile(list, []byte("test/things\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"no base url":   {[]string{"--names", list, "-o", dir}, "--names needs --base-url"},
+		"with limit":    {[]string{"--names", list, "--base-url", "https://x.test", "--limit", "3", "-o", dir}, "cannot combine"},
+		"relative base": {[]string{"--names", list, "--base-url", "/beaver", "-o", dir}, "absolute http or https"},
+		"empty list":    {[]string{"--names", filepath.Join(dir, "missing.txt"), "--base-url", "https://x.test", "-o", dir}, "read names"},
+	} {
+		err := runDirectory(context.Background(), io.Discard, tc.args)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want it to contain %q", name, err, tc.want)
+		}
+	}
+}

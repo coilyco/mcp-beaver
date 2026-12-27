@@ -67,6 +67,10 @@ release-impact *ARGS:
 directory *ARGS:
     @bash scripts/ward-command.sh directory "$@"
 
+# Build pull.wasm and wasm_exec.js into a directory `directory` wrote, so its pages hydrate live. Pass that directory as the one argument.
+directory-wasm *ARGS:
+    @bash scripts/ward-command.sh directory-wasm "$@"
+
 # Probe the MCP registry live and rewrite scripts/registry-probe/probe.json. Pass a server count after `--`.
 registry-probe *ARGS:
     @python3 scripts/registry-probe/probe.py "$@"

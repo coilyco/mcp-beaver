@@ -16,7 +16,7 @@ mcp-beaver turns an umbra Guardfile (`.mcp.kdl`) into a guarded MCP server with 
 - [upstream.md](upstream.md) - the guarded passthrough proxy, `serve all` minus denies, and `lint-upstream`.
 - [upstream-controls.md](upstream-controls.md) - proxy sibling nodes, argument pins, file downloads, reply size limit.
 - [pull.md](pull.md) - `pull` and the registry-probe prototype.
-- [directory.md](directory.md) - `directory`, the registry swept into guardfiles.
+- [directory.md](directory.md) - `directory`, the registry or a curated list as guardfiles and live pages.
 - [oauth2.md](oauth2.md) - `oauth2-client`, the credential this runtime mints, browser sign-in included.
 - [s3.md](s3.md) - `serve-s3` and `serve-ssm`.
 - [chart.md](chart.md) - `redis-mcp`, the image's second binary: Redis data verbs as a proxied sidecar, destructive commands absent.

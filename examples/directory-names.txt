@@ -1,0 +1,8 @@
+# A curated list for `mcp-beaver directory --names`: the public registry
+# servers of the vendors this estate's own tooling already talks to. One
+# registry name per line. Edit the list, not the code, to change the pages.
+com.notion/mcp
+app.linear/linear
+io.honeycomb/mcp
+com.wolfram/mcp
+io.github.getsentry/sentry-mcp

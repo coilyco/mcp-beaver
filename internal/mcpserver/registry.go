@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coilyco/mcp-beaver/internal/pullcore"
 	"github.com/coilyco/umbra/http/mcpverb"
 )
 
@@ -104,6 +105,38 @@ func EnumerateRegistry(ctx context.Context, opts EnumerateOptions) ([]RegistryEn
 		}
 	}
 	return out, nil
+}
+
+// NamedEntry is one name from a curated list after its registry lookup:
+// either the entry to probe, or the short reason it cannot be.
+type NamedEntry struct {
+	RegistryEntry
+	// Refusal is empty when the entry can be probed.
+	Refusal string
+}
+
+// ResolveNames looks each name up in the order given, for a curated sweep. A
+// name the registry cannot front is a refusal on that name rather than the
+// run's failure, the same as a server that refuses the handshake: a list
+// someone curated should render every page it asked for.
+func ResolveNames(ctx context.Context, opts EnumerateOptions, names []string) []NamedEntry {
+	client := boundedUpstreamClient(opts.HTTPClient)
+	out := make([]NamedEntry, 0, len(names))
+	for _, name := range names {
+		entry, err := pullcore.Lookup(ctx, client, opts.Registry, name)
+		named := NamedEntry{RegistryEntry: RegistryEntry{Name: name}}
+		switch {
+		case err == nil:
+			named.URL, named.Description = entry.URL, entry.Description
+			named.Published, named.Repository = entry.Published, entry.Repository
+		case errors.Is(err, pullcore.ErrNotListed), errors.Is(err, pullcore.ErrNotActive), errors.Is(err, pullcore.ErrNoRemote):
+			named.Refusal = errors.Unwrap(err).Error()
+		default:
+			named.Refusal = refusalState(0, err)
+		}
+		out = append(out, named)
+	}
+	return out
 }
 
 type registryPage struct {
