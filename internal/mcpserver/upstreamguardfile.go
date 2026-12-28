@@ -48,6 +48,8 @@ type UpstreamSpec struct {
 	// Pins is the sibling `pin` nodes as argument pins, the same shape
 	// `serve-upstream --pin` states.
 	Pins []ArgPin
+	// Stamps is the sibling `stamp` nodes, the caller's name appended to an argument.
+	Stamps []ArgStamp
 	// RateLimit is the sibling `rate-limit` node, nil when absent.
 	RateLimit *rateLimitConfig
 	// Policy is the sibling `serve all`, `deny`, and `accept` nodes.
@@ -95,6 +97,7 @@ func (u *UpstreamSpec) Options() ProxyOptions {
 		ServerInfo:        u.ServerInfo,
 		Confirmations:     u.Confirmations,
 		Pins:              u.Pins,
+		Stamps:            u.Stamps,
 		RateLimit:         u.RateLimit,
 		Policy:            u.Policy,
 		ReadmitText:       u.ReadmitText,
@@ -199,6 +202,10 @@ func ParseUpstreamSpec(specPath string, src []byte) (*UpstreamSpec, error) {
 	if err != nil {
 		return nil, err
 	}
+	spec.Stamps, err = parseStamps(sources)
+	if err != nil {
+		return nil, err
+	}
 	spec.RateLimit, err = parseRateLimit(sources)
 	if err != nil {
 		return nil, err
@@ -250,6 +257,9 @@ func ParseUpstreamSpec(specPath string, src []byte) (*UpstreamSpec, error) {
 		return nil, err
 	}
 	if err := ValidatePins(spec.Pins, up.Tools); err != nil {
+		return nil, err
+	}
+	if err := validateStamps(spec.Stamps, up.Tools); err != nil {
 		return nil, err
 	}
 	if err := validateToolDescriptions(spec.ToolDescriptions, up.Tools); err != nil {
@@ -314,6 +324,7 @@ var upstreamSiblings = map[string]bool{
 	"server-info":        true,
 	"confirm":            true,
 	"pin":                true,
+	stampNode:            true,
 	"rate-limit":         true,
 	"serve":              true,
 	"deny":               true,
@@ -364,6 +375,9 @@ func controlsNameNoDenied(spec *UpstreamSpec) error {
 	}
 	for _, pin := range spec.Pins {
 		named[pin.Tool] = "pin"
+	}
+	for _, stamp := range spec.Stamps {
+		named[stamp.Tool] = stampNode
 	}
 	for tool := range spec.ToolDescriptions {
 		named[tool] = toolDescriptionNode

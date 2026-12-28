@@ -391,6 +391,8 @@ func NewProxyWithPins(ctx context.Context, name, specPath, upstreamURL string, a
 type ProxyOptions struct {
 	// Pins fix arguments the caller may otherwise choose. See ArgPin.
 	Pins []ArgPin
+	// Stamps append the caller's name to an argument. See ArgStamp.
+	Stamps []ArgStamp
 	// Headers are presented to the upstream on every request. See UpstreamHeader.
 	Headers []UpstreamHeader
 	// HTTPClient overrides the default upstream client, for tests and for a
@@ -507,6 +509,7 @@ func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string
 	}
 	proxy.readmitText = opts.ReadmitText
 	pinned := pinsByTool(pins)
+	stamped := stampsByTool(opts.Stamps)
 
 	// What clients see differs from what the proxy accepted: pinned arguments
 	// leave the schema and the description names the scope. The accepted
@@ -555,6 +558,7 @@ func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string
 		// spends no slot and asks no human to confirm what was going to be
 		// refused anyway. The scoped argument map is what everything below
 		// sees, so the upstream still receives it.
+		handler = withStamps(stamped[tool], handler)
 		return withArgPins(pinned[tool], opts.Providers, handler)
 	}
 	for _, tool := range served[:len(selected)] {
@@ -608,6 +612,9 @@ func resolveProxySurface(name string, allowTools []string, opts ProxyOptions) (p
 	// scoped while nothing applies it, and that belief should not survive
 	// startup.
 	if err := ValidatePins(opts.Pins, allowTools); err != nil {
+		return out, err
+	}
+	if err := validateStamps(opts.Stamps, allowTools); err != nil {
 		return out, err
 	}
 	if err := validateToolDescriptions(opts.ToolDescriptions, allowTools); err != nil {
