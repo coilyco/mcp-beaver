@@ -109,8 +109,10 @@ meaning is what changes an answer. See [docs/serve.md](docs/serve.md).
 An `oauth2-client` node declares a `client_credentials` client, and
 `value oauth2 "<name>"` presents a token this runtime **mints** rather than
 reads. Every other credential is read from somewhere holding it already. An
-OAuth upstream holds nothing until one is fetched. See
-[docs/oauth2.md](docs/oauth2.md).
+OAuth upstream holds nothing until one is fetched. A hosted MCP that only
+signs in with OAuth is fronted by one beaver after one browser consent: the
+`authorization_code` grant, with dynamic client registration for the client
+id. See [docs/oauth2.md](docs/oauth2.md).
 
 ## The surface is exactly the grants
 

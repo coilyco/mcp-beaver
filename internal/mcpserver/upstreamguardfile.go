@@ -145,14 +145,20 @@ func ParseUpstreamSpec(specPath string, src []byte) (*UpstreamSpec, error) {
 	if err != nil {
 		return nil, err
 	}
-	if logins, err := parseLoginClients(sources); err != nil {
+	loginClients, err := parseLoginClients(sources)
+	if err != nil {
 		return nil, err
-	} else if len(logins) > 0 {
-		return nil, fmt.Errorf("mcp-beaver: `oauth2-client` %q: grant %s is served by `serve` only", logins[0].name, grantAuthorizationCode)
+	}
+	logins := newUnboundLoginSessions(loginClients)
+	if len(logins) != len(loginClients) {
+		return nil, fmt.Errorf("mcp-beaver: an `oauth2-client` name is declared twice")
 	}
 	spec := &UpstreamSpec{Upstream: up}
 	spec.Providers, err = NewProviderSet(clients, nil)
 	if err != nil {
+		return nil, err
+	}
+	if spec.Providers, err = spec.Providers.withLogins(logins); err != nil {
 		return nil, err
 	}
 	spec.Headers, err = upstreamAuthHeaders(up.Auth, spec.Providers)
