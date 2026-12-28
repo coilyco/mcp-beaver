@@ -29,6 +29,9 @@ type ProviderSet struct {
 	// names is the declared oauth2 client set, for validating an address
 	// offline and for the describe surface. Names only.
 	names []string
+	// logins are the signed-in clients, for the proxy that listens before it
+	// connects. See PendingLogin.
+	logins map[string]*loginSession
 }
 
 // BaseProviders is the registry for a caller that declares no minted client:

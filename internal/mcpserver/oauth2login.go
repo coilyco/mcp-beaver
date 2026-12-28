@@ -28,6 +28,7 @@ import (
 const (
 	grantAuthorizationCode = "authorization_code"
 	oauthCallbackPath      = "/oauth/callback"
+	oauthLoginPath         = "/oauth/login"
 
 	loginKeyPrefix   = "mcp-beaver:oauth2:"
 	loginStateTTL    = 10 * time.Minute
@@ -36,9 +37,13 @@ const (
 	loginLockPoll    = 100 * time.Millisecond
 	loginHTTPTimeout = 20 * time.Second
 	maxStateLength   = 200
+	maxRegistration  = 64 << 10
 )
 
-var errStoreUnreachable = errors.New("the token store is unreachable, so nothing was sent upstream")
+var (
+	errStoreUnreachable = errors.New("the token store is unreachable, so nothing was sent upstream")
+	errNotSignedIn      = errors.New("not signed in")
+)
 
 // loginClient is one declared `oauth2-client` using grant authorization_code.
 type loginClient struct {
@@ -52,6 +57,10 @@ type loginClient struct {
 	scopes       []string
 	authStyle    string
 	store        *redisStore
+	// registrationURL asks the provider for a client id (RFC 7591) instead of
+	// stating one. resource is the RFC 8707 indicator some providers require.
+	registrationURL string
+	resource        string
 }
 
 func isLoginNode(n *kdl.Node) bool {
@@ -109,6 +118,10 @@ func parseLoginClient(n *kdl.Node) (loginClient, error) {
 			c.tokenURL, err = oneStringArg(child, child.Name())
 		case "redirect-url":
 			c.redirectURL, err = oneStringArg(child, child.Name())
+		case "registration-url":
+			c.registrationURL, err = oneStringArg(child, child.Name())
+		case "resource":
+			c.resource, err = oneStringArg(child, child.Name())
 		case "client-id":
 			var id tokenmint.Client
 			id.Name = name
@@ -143,8 +156,14 @@ func parseLoginClient(n *kdl.Node) (loginClient, error) {
 		return fail("needs an https `token-url`")
 	case !secureTokenURL(c.redirectURL) || !strings.HasSuffix(c.redirectURL, oauthCallbackPath):
 		return fail("needs an https `redirect-url` ending in %s", oauthCallbackPath)
-	case c.clientID == "" && c.clientIDFrom.Provider == "":
-		return fail("needs a `client-id`")
+	case c.registrationURL != "" && (c.clientID != "" || c.clientIDFrom.Provider != "" || c.clientSecret.Provider != "" || c.authStyle != ""):
+		return fail("states `registration-url`, so the provider issues the client and it takes no `client-id`, `client-secret` or `auth-style`")
+	case c.registrationURL != "" && (!secureTokenURL(c.registrationURL) || strings.ContainsAny(c.registrationURL, "#\"")):
+		return fail("needs an https `registration-url` with no fragment or quote")
+	case c.registrationURL == "" && c.clientID == "" && c.clientIDFrom.Provider == "":
+		return fail("needs a `client-id`, or a `registration-url` to be issued one")
+	case c.resource != "" && (!secureTokenURL(c.resource) || strings.ContainsAny(c.resource, "#\"")):
+		return fail("needs an https `resource` with no fragment or quote")
 	case c.store == nil:
 		return fail("needs `store redis <provider> \"<address>\"`: without one a sign-in is lost on restart")
 	}
@@ -154,13 +173,16 @@ func parseLoginClient(n *kdl.Node) (loginClient, error) {
 // loginSession is the running half of one loginClient.
 type loginSession struct {
 	loginClient
-	key      string
-	statePfx string
+	key       string
+	statePfx  string
+	clientKey string
+	server    string
 
-	mu    sync.Mutex // one refresh at a time in this process
-	dial  sync.Once
-	store *redis.Client
-	err   error
+	mu        sync.Mutex // one refresh at a time in this process
+	dial      sync.Once
+	closeOnce sync.Once
+	store     *redis.Client
+	err       error
 }
 
 type storedToken struct {
@@ -174,13 +196,36 @@ type pendingLogin struct {
 }
 
 func newLoginSessions(server string, clients []loginClient) map[string]*loginSession {
+	out := newUnboundLoginSessions(clients)
+	for _, l := range out {
+		_ = l.bind(server)
+	}
+	return out
+}
+
+// newUnboundLoginSessions is for a guardfile parse, which does not yet know the
+// server name the store keys carry. bind names it before the first use.
+func newUnboundLoginSessions(clients []loginClient) map[string]*loginSession {
 	out := make(map[string]*loginSession, len(clients))
 	for _, c := range clients {
 		registerDeclaredURL(c.authorizeURL)
-		prefix := loginKeyPrefix + server + ":" + c.name
-		out[c.name] = &loginSession{loginClient: c, key: prefix + ":token", statePfx: prefix + ":state:"}
+		if c.registrationURL != "" {
+			registerDeclaredURL(c.registrationURL)
+		}
+		out[c.name] = &loginSession{loginClient: c}
 	}
 	return out
+}
+
+// bind derives the store keys from the server name. It runs before any serving
+// starts, so the keys are plain fields. A second name is refused.
+func (l *loginSession) bind(server string) error {
+	if l.server != "" && l.server != server {
+		return fmt.Errorf("mcp-beaver: `oauth2-client` %q is already bound to server %q", l.name, l.server)
+	}
+	prefix := loginKeyPrefix + server + ":" + l.name
+	l.server, l.key, l.statePfx, l.clientKey = server, prefix+":token", prefix+":state:", prefix+":client"
+	return nil
 }
 
 // redis resolves the store URL on first use, so `lint` needs no environment.
@@ -202,15 +247,22 @@ func (l *loginSession) redis() (*redis.Client, error) {
 	return l.store, l.err
 }
 
-func (l *loginSession) close() error {
-	if l.store == nil {
-		return nil
-	}
-	return l.store.Close()
+// close is safe to repeat. The client stays set, so a late call fails as an
+// unreachable store instead of dereferencing nil.
+func (l *loginSession) close() (err error) {
+	l.closeOnce.Do(func() {
+		if l.store != nil {
+			err = l.store.Close()
+		}
+	})
+	return err
 }
 
 // config is read per use, so a rotated client secret needs no restart.
 func (l *loginSession) config(ctx context.Context) (*oauth2.Config, error) {
+	if l.registrationURL != "" {
+		return l.registeredConfig(ctx)
+	}
 	read := func(source valuesource.Source, what string) (string, error) {
 		v, err := valuesource.Resolve(ctx, valuesource.Builtins(), source.Provider, source.Address)
 		if err != nil || v == "" {
@@ -243,6 +295,9 @@ func (l *loginSession) config(ctx context.Context) (*oauth2.Config, error) {
 }
 
 func (l *loginSession) load(ctx context.Context) (storedToken, bool, error) {
+	if l.key == "" {
+		return storedToken{}, false, errors.New("mcp-beaver: the login client is not bound to a server")
+	}
 	store, err := l.redis()
 	if err != nil {
 		return storedToken{}, false, err
@@ -286,27 +341,50 @@ func (l *loginSession) token(ctx context.Context) (string, error) {
 	return l.refresh(ctx)
 }
 
-// signIn mints a single-use state and PKCE verifier and names the URL.
-func (l *loginSession) signIn(ctx context.Context) error {
+// consentURL mints a single-use state and PKCE verifier and returns the URL.
+func (l *loginSession) consentURL(ctx context.Context) (string, error) {
 	cfg, err := l.config(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	store, err := l.redis()
 	if err != nil {
-		return err
+		return "", err
 	}
 	state := l.name + "." + oauth2.GenerateVerifier()
 	verifier := oauth2.GenerateVerifier()
 	pending, err := json.Marshal(pendingLogin{Verifier: verifier})
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := store.Set(ctx, l.statePfx+state, pending, loginStateTTL).Err(); err != nil {
-		return errStoreUnreachable
+		return "", errStoreUnreachable
 	}
-	return fmt.Errorf("not signed in. A person opens %s in a browser within %s, then this call is retried",
-		cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier)), loginStateTTL)
+	opts := append([]oauth2.AuthCodeOption{oauth2.S256ChallengeOption(verifier)}, l.resourceOption()...)
+	return cfg.AuthCodeURL(state, opts...), nil
+}
+
+// signIn names the consent URL in a refusal a caller can act on.
+func (l *loginSession) signIn(ctx context.Context) error {
+	link, err := l.consentURL(ctx)
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("%w. A person opens %s in a browser within %s, then this call is retried", errNotSignedIn, link, loginStateTTL)
+}
+
+// resourceOption is the RFC 8707 indicator, on the consent and the exchange.
+func (l *loginSession) resourceOption() []oauth2.AuthCodeOption {
+	if l.resource == "" {
+		return nil
+	}
+	return []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("resource", l.resource)}
+}
+
+// signedIn reads the store without minting a state, for a poll.
+func (l *loginSession) signedIn(ctx context.Context) (bool, error) {
+	_, ok, err := l.load(ctx)
+	return ok, err
 }
 
 var releaseLock = redis.NewScript(`if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0`)
@@ -428,7 +506,8 @@ func (l *loginSession) complete(ctx context.Context, query url.Values) (int, str
 	if err != nil {
 		return http.StatusInternalServerError, "This server's client credentials could not be read."
 	}
-	tok, err := cfg.Exchange(tokenContext(ctx), query.Get("code"), oauth2.VerifierOption(pending.Verifier))
+	opts := append([]oauth2.AuthCodeOption{oauth2.VerifierOption(pending.Verifier)}, l.resourceOption()...)
+	tok, err := cfg.Exchange(tokenContext(ctx), query.Get("code"), opts...)
 	if err != nil {
 		logger.Warn("oauth2 code exchange failed", "oauth2_client", l.name, "code", tokenErrorCode(err))
 		return http.StatusBadGateway, "The code exchange failed."
@@ -447,12 +526,13 @@ func (l *loginSession) complete(ctx context.Context, query url.Values) (int, str
 	return http.StatusOK, "Signed in. You can close this tab."
 }
 
-// serveOAuthCallback answers the browser in plain text and echoes nothing back.
 func (s *Server) serveOAuthCallback(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	serveOAuthCallback(s.logins, w, r)
+}
+
+// serveOAuthCallback answers the browser in plain text and echoes nothing back.
+func serveOAuthCallback(logins map[string]*loginSession, w http.ResponseWriter, r *http.Request) {
+	plainHeaders(w)
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
@@ -461,7 +541,7 @@ func (s *Server) serveOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	state := query.Get("state")
 	var session *loginSession
 	if at := strings.LastIndex(state, "."); at > 0 && len(state) <= maxStateLength {
-		session = s.logins[state[:at]]
+		session = logins[state[:at]]
 	}
 	status, message := http.StatusBadRequest, "Unknown or expired sign-in attempt. Retry the tool call for a new link."
 	if session != nil {
@@ -499,5 +579,6 @@ func (p ProviderSet) withLogins(logins map[string]*loginSession) (ProviderSet, e
 	return ProviderSet{
 		providers: valuesource.Merge(map[string]valuesource.Provider{oauth2Provider: read}),
 		names:     names,
+		logins:    logins,
 	}, nil
 }

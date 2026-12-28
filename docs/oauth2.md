@@ -26,12 +26,12 @@ wrap ward mcp things { base-url "https://api.vendor.example/v1"; auth bearer { v
 
 ## Signing in through the server
 
-`grant "authorization_code"`, `serve` only, adds `authorize-url`, `redirect-url` (ending `/oauth/callback`) and `store redis env "<NAME>"`. See `examples/spotify-login.mcp.kdl`.
+`grant "authorization_code"` adds `authorize-url`, `redirect-url` (ending `/oauth/callback`) and `store redis env "<NAME>"`, for `serve` (`examples/spotify-login.mcp.kdl`) and `serve-upstream` (`examples/notion-login.mcp.kdl`).
 
-- With nobody signed in, a call refuses with a one-time URL (PKCE, 10 minutes). The example's `app` node turns it into a button in MCP Apps hosts.
-- Tokens live in Redis in plain text, so use one nothing else reads. Rotations are written back.
-- **One account per deployment.** The first sign-in owns it, so keep `/mcp` and the callback behind your own authentication.
-- To change accounts, delete `mcp-beaver:oauth2:<server>:<name>:token`.
+- With nobody signed in, a call refuses with a one-time URL (PKCE, 10 minutes), and `GET /oauth/login` redirects to the same URL. The example's `app` node makes a button of it.
+- `registration-url` replaces `client-id` and `client-secret`: the first sign-in registers a public client (RFC 7591) and the store keeps it. `resource` adds the RFC 8707 indicator. A changed `redirect-url` is refused until the stored client and token are deleted.
+- `serve-upstream` listens first: until a token exists only `/healthz`, `/oauth/login` and the callback answer and the rest is 503. It polls the store, then connects and swaps the proxy in, retrying a failed connect every 10 seconds.
+- **One account per deployment.** The first sign-in owns it, so keep `/mcp`, `/oauth/login` and the callback behind your own authentication. Tokens sit in Redis in plain text, so use one nothing else reads. Rotations are written back. To change accounts, delete `mcp-beaver:oauth2:<server>:<name>:token`.
 
 ## Fails closed
 

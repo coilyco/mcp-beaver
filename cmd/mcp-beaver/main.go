@@ -533,33 +533,51 @@ func runServeUpstream(ctx context.Context, argv []string) error {
 	if len(pins) > 0 && len(inputs.options.Pins) > 0 {
 		return fmt.Errorf("serve-upstream takes a guardfile's `pin` nodes or --pin, not both: the file already states them")
 	}
+	// A guardfile with an `authorization_code` client has no token to preflight
+	// until a person signs in, so it waits below instead.
+	pending, err := mcpserver.NewPendingLogin(serverName, inputs.providers)
+	if err != nil {
+		return err
+	}
+	preflight := func(ctx context.Context) error {
+		return mcpserver.PreflightUpstreamHeaders(ctx, inputs.headers, inputs.providers)
+	}
 	// Before the retry loop, not inside it: an unset secret is a configuration
 	// error, and --connect-timeout would otherwise spend minutes reporting it
 	// as an upstream that will not answer.
-	if err := mcpserver.PreflightUpstreamHeaders(ctx, inputs.headers, inputs.providers); err != nil {
-		return err
+	if pending == nil {
+		if err := preflight(ctx); err != nil {
+			return err
+		}
 	}
 	return withTelemetry(ctx, serverName, func() error {
 		opts := inputs.options
 		if len(pins) > 0 {
 			opts.Pins = pins
 		}
-		srv, err := connectProxyWithRetry(ctx, *connectTimeout, time.Second, func(ctx context.Context) (*mcpserver.Server, error) {
+		build := func(ctx context.Context) (*mcpserver.Server, error) {
 			return mcpserver.NewProxyWithOptions(ctx, serverName, specPath, inputs.upstream, inputs.tools, opts)
-		})
+		}
+		ready := func(srv *mcpserver.Server) {
+			srv.SetRequestTimeout(*requestTimeout)
+			mcpserver.Log().Info("serving upstream proxy",
+				"mode", "upstream",
+				"server", serverName,
+				"spec", specPath,
+				"addr", *addr,
+				"tools", len(srv.ToolNames()),
+				"serve_all", inputs.options.Policy.ServeAll,
+				"request_timeout", requestTimeout.String())
+		}
+		if pending != nil {
+			return serveUpstreamAfterSignIn(ctx, *addr, pending, preflight, build, ready)
+		}
+		srv, err := connectProxyWithRetry(ctx, *connectTimeout, time.Second, build)
 		if err != nil {
 			return fmt.Errorf("connect upstream %q: %w", inputs.upstream, err)
 		}
 		defer func() { _ = srv.Close() }()
-		srv.SetRequestTimeout(*requestTimeout)
-		mcpserver.Log().Info("serving upstream proxy",
-			"mode", "upstream",
-			"server", serverName,
-			"spec", specPath,
-			"addr", *addr,
-			"tools", len(srv.ToolNames()),
-			"serve_all", inputs.options.Policy.ServeAll,
-			"request_timeout", requestTimeout.String())
+		ready(srv)
 		return serveHTTP(ctx, *addr, srv.Handler())
 	})
 }

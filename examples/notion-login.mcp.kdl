@@ -1,0 +1,31 @@
+// notion-login.mcp.kdl - a hosted MCP that only signs in with OAuth, fronted by
+// one beaver after one browser consent (docs/oauth2.md).
+//
+// The provider issues the client (`registration-url`), so no secret is stated.
+// One account per deployment, and whoever signs in first owns it, so keep /mcp,
+// /oauth/login and /oauth/callback behind your own authentication.
+//
+// Not verified against Notion: it needs a browser sign-in and a Redis store.
+
+mcp-upstream "notion" {
+    url "https://mcp.notion.com/mcp"
+    transport streamable-http
+    can "notion-search"
+    can "notion-fetch"
+}
+
+oauth2-client "notion" {
+    grant "authorization_code"
+    authorize-url "https://mcp.notion.com/authorize"
+    token-url "https://mcp.notion.com/token"
+    registration-url "https://mcp.notion.com/register"
+    resource "https://mcp.notion.com"
+    redirect-url "https://beaver.example.com/oauth/callback"
+    store redis env "TOKEN_REDIS_URL"
+}
+
+upstream-header "Authorization" "Bearer {oauth2:notion}"
+
+instructions {
+    text "Notion: search and read the signed-in workspace."
+}

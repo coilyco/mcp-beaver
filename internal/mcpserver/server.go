@@ -451,6 +451,11 @@ type ProxyOptions struct {
 // NewProxyWithPins are the shorthands that predate it.
 func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string, allowTools []string, opts ProxyOptions) (*Server, error) {
 	pins, httpClient := opts.Pins, opts.HTTPClient
+	for _, login := range opts.Providers.logins {
+		if err := login.bind(name); err != nil {
+			return nil, err
+		}
+	}
 	if err := ValidateDenyPolicy(opts.Policy, allowTools); err != nil {
 		return nil, err
 	}
@@ -543,6 +548,7 @@ func NewProxyWithOptions(ctx context.Context, name, specPath, upstreamURL string
 		refusal:        proxy.refusal,
 		files:          files,
 		filesPrefix:    opts.ServeFiles,
+		logins:         opts.Providers.logins,
 	}
 	wrap := func(tool string) mcp.ToolHandler {
 		handler := proxy.toolHandler(tool)
@@ -753,11 +759,12 @@ func (s *Server) NotReadOnly() []string {
 // not hold additional runtime state, so Close is a no-op there.
 func (s *Server) Close() error {
 	var errs []error
-	for _, login := range s.logins {
-		errs = append(errs, login.close())
-	}
+	// The upstream session first: its closing request still presents the token.
 	if s.closeFn != nil {
 		errs = append(errs, s.closeFn())
+	}
+	for _, login := range s.logins {
+		errs = append(errs, login.close())
 	}
 	return errors.Join(errs...)
 }
@@ -798,6 +805,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc(adminReloadPath, s.serveAdminReload)
 	if len(s.logins) > 0 {
 		mux.HandleFunc(oauthCallbackPath, s.serveOAuthCallback)
+		mux.HandleFunc(oauthLoginPath, func(w http.ResponseWriter, r *http.Request) { serveOAuthLogin(s.logins, w, r) })
 	}
 	if s.files != nil {
 		mux.Handle(s.filesPrefix, s.files)
