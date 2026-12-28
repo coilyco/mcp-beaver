@@ -1,14 +1,14 @@
 # Guardfile controls on the proxy
 
-The sibling nodes an `mcp-upstream` guardfile states. REST half: [guardfile-controls.md](guardfile-controls.md). Parse and credential: [upstream.md](upstream.md). Every node is checked **offline** against the declared allowlist, so a control naming an unserved tool is a `lint` error.
+The sibling nodes an `mcp-upstream` guardfile states. REST half: [guardfile-controls.md](guardfile-controls.md). Parse and credential: [upstream.md](upstream.md). Every node is checked **offline** against the allowlist, so naming an unserved tool is a `lint` error.
 
 **`icon`.** As in spec mode.
 
-**`server-info`.** On by default, so `mcp_beaver_info` answers on every deployment. It reports name, mode, and inventory and reaches no upstream. `server-info name="..."` renames it, `disabled` removes it, and a name colliding with an allowlisted tool is a startup error.
+**`server-info`.** On by default, so `mcp_beaver_info` answers on every deployment. It reports name, mode, and inventory and reaches no upstream. `server-info name="..."` renames it, `disabled` removes it, and a name colliding with an allowlisted tool fails startup.
 
-**`confirm`.** `confirm "<tool>" message="..."` gates one proxied tool behind a Multi Round-Trip Request: the first call returns an elicitation and the upstream is reached only on a retry with an explicit accept.
+**`confirm`.** `confirm "<tool>" message="..."` gates one proxied tool behind a Multi Round-Trip Request: the first call returns an elicitation, and only a retry with an explicit accept reaches the upstream.
 
-**`rate-limit`.** The per-server outbound bucket, on proxied tools only, inside the confirmation gate and the pins.
+**`rate-limit`.** The per-server outbound bucket, inside the confirmation gate and the pins.
 
 **`pin`.** `--pin <tool>.<arg>=<value>` or a `pin` node fixes one argument of one proxied tool, applied by the wrapper.
 - **Exact values, never overridden** - another value is refused, not corrected, since rewriting would mislead the model. The refusal names the caller's value, never the resolved one, since an `env` pin holds a secret.
@@ -17,9 +17,9 @@ Example: `pin "get_author_feed" { argument "actor" env "BSKY_ACTOR" }`. The chil
 
 **`readmit-text`.** `readmit-text reason="..."`, or `--readmit-text`, off by default, also re-advertises a `readOnlyHint` tool reworded in its text or schemas. Hosted text reaches agent context, so trusted vendors only.
 
-**`stamp`.** `stamp "<tool>" argument="body" header="x-agent-origin" prefix="Seat: "` appends a line naming the caller to one string argument, for an upstream with one shared key. The value keeps `[A-Za-z0-9._:@-]`, 80 characters at most. No header leaves the call unchanged, and a non-string argument is refused.
+**`stamp`.** `stamp "<tool>" argument="body" header="x-agent-origin" prefix="Seat: "` appends a line naming the caller to one string argument, for an upstream with one shared key. The value keeps `[A-Za-z0-9._:@-]`, 80 characters. No header leaves the call unchanged, and a non-string argument is refused. `when="written"` stamps only non-empty text the caller sent, and passes anything else through.
 
-**`serve-files "/attachments/"`.** `GET` and `HEAD` under it reach the upstream with no credential and no header but `Range`, so download links open outside the pod. A prefix over the MCP endpoint refuses to boot.
+**`serve-files "/attachments/"`.** `GET` and `HEAD` under it reach the upstream with no credential and no header but `Range`, so download links open outside the pod. A prefix over the MCP endpoint fails boot.
 
 **`response-limit bytes=N`.** A `tools/call` reply over N becomes a tool error and is not read, so one large file cannot exhaust the pod. The upstream has still run the call.
 
