@@ -185,3 +185,67 @@ func TestStampReachesTheUpstreamThroughAProxy(t *testing.T) {
 		t.Errorf("a call with no header reached the upstream as %q", got)
 	}
 }
+
+func argsOf(t *testing.T, raw string) map[string]any {
+	t.Helper()
+	var args map[string]any
+	if err := json.Unmarshal([]byte(raw), &args); err != nil {
+		t.Fatalf("upstream arguments %q: %v", raw, err)
+	}
+	return args
+}
+
+// The four Linear write shapes the gateway stamps beyond create and comment. Each case sends
+// the argument shape that verb really takes, so a regression names the verb it would hurt.
+func TestStampCoversEachLinearWriteVerb(t *testing.T) {
+	always := func(arg string) []ArgStamp {
+		return []ArgStamp{{Tool: "t", Argument: arg, Header: "X-Agent-Origin", Prefix: "Seat: "}}
+	}
+	written := func(arg string) []ArgStamp {
+		return []ArgStamp{{Tool: "t", Argument: arg, Header: "X-Agent-Origin", Prefix: "Seat: ", When: whenWritten}}
+	}
+	for _, tc := range []struct {
+		name, args, arg, want string
+		stamps                []ArgStamp
+	}{
+		{"EditComment appends to the new body", `{"comment":{"id":"c"},"body":"Edited."}`, "body", "Edited.\n\nSeat: s", always("body")},
+		{"CreateProjectUpdate appends to the body", `{"projectId":"p","body":"On track."}`, "body", "On track.\n\nSeat: s", always("body")},
+		{"CreateDocument stamps content it was given", `{"title":"t","content":"# Doc"}`, "content", "# Doc\n\nSeat: s", written("content")},
+		{"UpdateIssue stamps a description it writes", `{"issue":{"id":"i"},"description":"New text."}`, "description", "New text.\n\nSeat: s", written("description")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			seen, _ := runStamped(t, tc.stamps, "s", tc.args)
+			if got := argsOf(t, seen)[tc.arg]; got != tc.want {
+				t.Errorf("%s = %q, want %q", tc.arg, got, tc.want)
+			}
+		})
+	}
+}
+
+// A description the call did not write is never created or changed: absent, null (a clear), an
+// empty string (a clear), and rich-text operations all reach the upstream as they came.
+func TestStampWrittenLeavesAnUntouchedArgumentAlone(t *testing.T) {
+	stamps := []ArgStamp{{Tool: "t", Argument: "description", Header: "X-Agent-Origin", Prefix: "Seat: ", When: whenWritten}}
+	for name, body := range map[string]string{
+		"UpdateIssue with no description":      `{"issue":{"id":"i"},"title":"New title"}`,
+		"UpdateIssue clearing the description": `{"issue":{"id":"i"},"description":null}`,
+		"UpdateIssue emptying the description": `{"issue":{"id":"i"},"description":""}`,
+		"UpdateIssue with patch operations":    `{"issue":{"id":"i"},"description":[{"type":"patch","value":"x"}]}`,
+		"CreateDocument from a template":       `{"title":"t","template":{"id":"x"}}`,
+	} {
+		seen, result := runStamped(t, stamps, "s", body)
+		if seen != body || result == nil || result.IsError {
+			t.Errorf("%s reached the upstream as %q (result %+v), want it unchanged", name, seen, result)
+		}
+	}
+}
+
+func TestParseStampRefusesAWhenItDoesNotKnow(t *testing.T) {
+	if _, err := ParseUpstreamSpec("t.mcp.kdl", []byte(stampSpec(`stamp "UpdateIssue" argument="description" header="x-agent-origin" when="sometimes"`))); err == nil {
+		t.Error("an unknown when was accepted, want fail-closed")
+	}
+	spec, err := ParseUpstreamSpec("t.mcp.kdl", []byte(stampSpec(`stamp "UpdateIssue" argument="description" header="x-agent-origin" when="written"`)))
+	if err != nil || spec.Stamps[0].When != whenWritten {
+		t.Errorf("when=written parsed as %+v, %v", spec.Stamps, err)
+	}
+}

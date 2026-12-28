@@ -16,11 +16,16 @@ const (
 	stampDefaultPrefix = "Origin: "
 	stampMaxValue      = 80
 	maxStampPrefix     = 40
+	whenWritten        = "written"
 )
 
 // ArgStamp appends one line naming the caller to a string argument of a proxied tool:
 //
 //	stamp "PostComment" argument="body" header="x-agent-origin" prefix="Seat: "
+//
+// `when="written"` stamps only an argument the caller sent as non-empty text, and passes an
+// absent, null, empty or non-string one through untouched. Without it an absent argument
+// becomes the line alone, which would overwrite what the upstream keeps for it.
 //
 // A pin fixes an argument from the server's own sources and refuses a caller's value, so it
 // cannot add to a body the caller wrote. A stamp is that addition: the upstream sees the text
@@ -28,7 +33,7 @@ const (
 // client states. An upstream that records every write as one account (a shared key) then
 // carries the actor in the body. A call with no such header is forwarded unchanged.
 type ArgStamp struct {
-	Tool, Argument, Header, Prefix string
+	Tool, Argument, Header, Prefix, When string
 }
 
 // parseStamps reads top-level `stamp` nodes on an `mcp-upstream` guardfile.
@@ -60,12 +65,17 @@ func parseStamps(sources []guardSource) ([]ArgStamp, error) {
 				stamp.Header = value.String()
 			case "prefix":
 				stamp.Prefix = value.String()
+			case "when":
+				stamp.When = value.String()
 			default:
-				return nil, fmt.Errorf("mcp-beaver: `%s` %q property %q is unknown (want argument, header, prefix; fail-closed)", stampNode, tool, key)
+				return nil, fmt.Errorf("mcp-beaver: `%s` %q property %q is unknown (want argument, header, prefix, when; fail-closed)", stampNode, tool, key)
 			}
 		}
 		if stamp.Argument == "" || stamp.Header == "" {
 			return nil, fmt.Errorf("mcp-beaver: `%s` %q needs argument=\"...\" and header=\"...\"", stampNode, tool)
+		}
+		if stamp.When != "" && stamp.When != whenWritten {
+			return nil, fmt.Errorf("mcp-beaver: `%s` %q when must be %q (fail-closed)", stampNode, tool, whenWritten)
 		}
 		stamp.Header = http.CanonicalHeaderKey(stamp.Header)
 		if why, reserved := reservedForwardHeaders[strings.ToLower(stamp.Header)]; reserved {
@@ -159,8 +169,15 @@ func withStamps(stamps []ArgStamp, next mcp.ToolHandler) mcp.ToolHandler {
 				return toolError(fmt.Errorf("invalid tool arguments: %w", err)), nil
 			}
 		}
+		changed := false
 		for _, stamp := range lines {
 			line := values[stamp.Argument]
+			if stamp.When == whenWritten {
+				if text, ok := args[stamp.Argument].(string); !ok || strings.TrimSpace(text) == "" {
+					continue
+				}
+			}
+			changed = true
 			switch current := args[stamp.Argument].(type) {
 			case nil:
 				args[stamp.Argument] = line
@@ -172,6 +189,9 @@ func withStamps(stamps []ArgStamp, next mcp.ToolHandler) mcp.ToolHandler {
 				recordRefusal(ctx, req.Params.Name, "stamp-not-a-string")
 				return toolError(fmt.Errorf("mcp-beaver: %s must be a string on this server", stamp.Argument)), nil
 			}
+		}
+		if !changed {
+			return next(ctx, req)
 		}
 		raw, err := json.Marshal(args)
 		if err != nil {
